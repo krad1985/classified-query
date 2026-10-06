@@ -237,8 +237,10 @@ function buildDisplayCategories(rawCategories, protectedSet, groups) {
  * - 基準取「平均值」與「第 85 百分位」較大者：
  *   多數（85%）內容可單行顯示，少數離峰超長資料不影響推算，
  *   超出部分交由前端換行（上限 3 行）＋氣泡提示處理
- * - 同時考慮欄位標題長度（標題最多貢獻 20 單位）
- * - 夾在 120–640px（與前端 COL_MIN/COL_MAX 一致）
+ * - 同時考慮欄位標題長度：標題最多折兩行（ceil(標題單位/2)，標題上限 20 單位），
+ *   避免「標題長、值很短」的欄位（如「11/15午餐」只有 1/0）被標題撐大佔版面；
+ *   表頭 CSS 允許折行，折行後的標題需求以兩行估算
+ * - 夾在 76–640px（與前端 COL_MIN/COL_MAX 一致）
  */
 function estimateTextUnits(text) {
   let u = 0;
@@ -251,7 +253,7 @@ function estimateTextUnits(text) {
 function computeRecColWidths(headers, rawRows, fields) {
   const UNIT_PX = 7.5;
   const PADDING_PX = 40;
-  const MIN_W = 120;
+  const MIN_W = 76;
   const MAX_W = 640;
   const rec = {};
   if (!fields || !fields.length) return rec;
@@ -274,7 +276,7 @@ function computeRecColWidths(headers, rawRows, fields) {
       base = Math.max(avg, sorted[idx]);
     }
     const headerUnits = Math.min(estimateTextUnits(f), 20);
-    const units = Math.max(base, headerUnits);
+    const units = Math.max(base, Math.ceil(headerUnits / 2));
     rec[f] = Math.max(MIN_W, Math.min(MAX_W, Math.round(units * UNIT_PX + PADDING_PX)));
   });
   return rec;

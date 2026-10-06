@@ -233,6 +233,25 @@ input::placeholder { color: var(--ink-faint); }
 .result-count { font-size: .85rem; color: var(--ink-soft); white-space: nowrap; }
 .search-actions { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 
+/* 檢視模式切換（僅手機顯示） */
+.view-toggle {
+  display: none;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.view-toggle-btn {
+  border: none; background: transparent;
+  padding: .45rem .85rem; min-height: 40px;
+  font-size: .82rem; font-family: var(--font-sans); font-weight: 500;
+  color: var(--ink-soft); cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.view-toggle-btn + .view-toggle-btn { border-left: 1px solid var(--line-strong); }
+.view-toggle-btn.active { background: var(--ink); color: var(--paper); }
+
 /* --- 表格（名冊正文） --- */
 .table-wrapper {
   overflow: auto;
@@ -564,7 +583,8 @@ tbody tr:hover td { background: var(--cinnabar-wash); }
   .form-row .form-group { min-width: 100%; }
   .modal { width: 100%; max-width: 100%; border-radius: 0; height: 100vh; max-height: 100vh; }
   .modal-body { max-height: calc(100vh - 150px); }
-  .search-actions { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .search-actions { margin-left: 0; width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; }
+  .view-toggle { display: inline-flex; }
 }
 
 /* 尊重減少動效偏好 */

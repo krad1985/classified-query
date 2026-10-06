@@ -64,6 +64,14 @@ let categoryFilter = '';
 let sortState = { field: '', dir: 'asc', userTouched: false };
 let currentFields = []; // 目前表格的欄位清單（供欄寬調整）
 
+// 手機檢視模式：'card' | 'table'。僅窄螢幕（≤640px）生效，預設卡片；
+// 桌機仍依欄數自動判斷（<5 欄卡片、≥5 欄表格）
+const MVIEW_KEY = 'cq_mview';
+let mobileViewMode = 'card';
+try { mobileViewMode = localStorage.getItem(MVIEW_KEY) === 'table' ? 'table' : 'card'; } catch (e) {}
+const narrowMq = window.matchMedia('(max-width: 640px)');
+function isNarrow() { return narrowMq.matches; }
+
 // 目標分類（等待解鎖）
 let pendingCategory = null;
 
@@ -121,6 +129,7 @@ async function init() {
       renderTabs();
     }
     setupSearch();
+    setupViewToggle();
     setupModalEvents();
     setupHscroll();
     setupCellTips();
@@ -447,8 +456,10 @@ function renderTable() {
   emptyStateEl.style.display = 'none';
   resultCountEl.textContent = `共 ${filteredRows.length} 筆`;
 
-  // 欄位少於 5 欄 → 左右雙欄名單卡片；否則全寬表格
-  if (fields.length > 0 && fields.length < 5) {
+  // 卡片時機：窄螢幕依使用者切換（預設卡片）；桌機依欄數（<5 欄卡片）
+  const useCard = fields.length > 0 &&
+    (isNarrow() ? mobileViewMode === 'card' : fields.length < 5);
+  if (useCard) {
     tableHscrollEl.style.display = 'none';
     renderCardList(fields, filteredRows);
   } else {
@@ -541,7 +552,7 @@ function syncHscroll() {
 }
 
 // ── 可調欄寬（colgroup 方案，拖曳只改 <col> 寬度，rAF 節流）──
-const COL_MIN = 120;   // 最小欄寬 px
+const COL_MIN = 76;    // 最小欄寬 px（與後端 MIN_W 一致；長標題短值欄位可窄至 76）
 const COL_MAX = 640;   // 最大欄寬 px
 const COLW_KEY_PREFIX = 'cq_colw_';
 let activeCols = [];   // 目前表格各欄的 <col> 元素（對應 fields）
@@ -950,6 +961,35 @@ function setupSearch() {
   categorySearchInput.addEventListener('input', () => {
     categoryFilter = categorySearchInput.value;
     renderCategoryTabs();
+  });
+}
+
+// 手機檢視切換（卡片／表格）：僅窄螢幕顯示；切換只影響手機預設
+function setupViewToggle() {
+  const btnCard = document.getElementById('btnViewCard');
+  const btnTable = document.getElementById('btnViewTable');
+  if (!btnCard || !btnTable) return;
+
+  function sync() {
+    btnCard.classList.toggle('active', mobileViewMode === 'card');
+    btnTable.classList.toggle('active', mobileViewMode === 'table');
+    btnCard.setAttribute('aria-pressed', mobileViewMode === 'card');
+    btnTable.setAttribute('aria-pressed', mobileViewMode === 'table');
+  }
+  function setMode(mode) {
+    mobileViewMode = mode;
+    try { localStorage.setItem(MVIEW_KEY, mode); } catch (e) {}
+    sync();
+    // 尚未載入資料時不要覆蓋空白狀態提示
+    if (searchBarEl.style.display !== 'none') renderTable();
+  }
+  btnCard.addEventListener('click', () => setMode('card'));
+  btnTable.addEventListener('click', () => setMode('table'));
+  sync();
+
+  // 跨斷點（旋轉螢幕／縮放）時依新模式重繪
+  narrowMq.addEventListener('change', () => {
+    if (searchBarEl.style.display !== 'none') renderTable();
   });
 }
 
