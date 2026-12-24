@@ -39,7 +39,6 @@ const btnPrintRoster = document.getElementById('btnPrintRoster');
 const tableEl = document.getElementById('dataTable');
 const tableHeadEl = document.getElementById('tableHead');
 const tableBodyEl = document.getElementById('tableBody');
-const rosterListEl = document.getElementById('rosterList');
 const emptyStateEl = document.getElementById('emptyState');
 const tableWrapperEl = document.getElementById('tableWrapper');
 const tableHscrollEl = document.getElementById('tableHscroll');
@@ -63,14 +62,6 @@ let categoryFilter = '';
 // userTouched 為 true 表示訪客已手動排序，之後載入資料不再覆蓋
 let sortState = { field: '', dir: 'asc', userTouched: false };
 let currentFields = []; // 目前表格的欄位清單（供欄寬調整）
-
-// 手機檢視模式：'list' | 'table'。僅窄螢幕（≤640px）生效，預設清單；
-// 桌機依欄數自動判斷（<5 欄多欄清單、≥5 欄表格）
-const MVIEW_KEY = 'cq_mview';
-let mobileViewMode = 'list';
-try { mobileViewMode = localStorage.getItem(MVIEW_KEY) === 'table' ? 'table' : 'list'; } catch (e) {}
-const narrowMq = window.matchMedia('(max-width: 640px)');
-function isNarrow() { return narrowMq.matches; }
 
 // 目標分類（等待解鎖）
 let pendingCategory = null;
@@ -112,7 +103,6 @@ async function init() {
         renderTabs();
         showError('找不到連結指定的活動，可能已刪除或連結不完整');
         setupSearch();
-        setupViewToggle();
         setupModalEvents();
         setupHscroll();
         setupCellTips();
@@ -143,7 +133,6 @@ async function init() {
       renderTabs();
     }
     setupSearch();
-    setupViewToggle();
     setupModalEvents();
     setupHscroll();
     setupCellTips();
@@ -459,7 +448,6 @@ function renderTable() {
   const filteredRows = getFilteredRows();
 
   tableWrapperEl.style.display = 'none';
-  rosterListEl.style.display = 'none';
 
   if (filteredRows.length === 0) {
     renderTableEmpty('此分類尚無資料');
@@ -468,18 +456,11 @@ function renderTable() {
   emptyStateEl.style.display = 'none';
   resultCountEl.textContent = `共 ${filteredRows.length} 筆`;
 
-  // 清單時機：窄螢幕依使用者切換（預設清單）；桌機依欄數（<5 欄清單）
-  const useList = fields.length > 0 &&
-    (isNarrow() ? mobileViewMode === 'list' : fields.length < 5);
-  if (useList) {
-    tableHscrollEl.style.display = 'none';
-    renderRosterList(fields, filteredRows);
-  } else {
-    renderDataTable(fields, filteredRows);
-  }
+  // 一律表格呈現：有標題列、欄位對齊，欄位少時也一樣
+  renderDataTable(fields, filteredRows);
 }
 
-// 欄位多（>=5）：全寬表格
+// 全寬表格（標題列可點擊排序、欄寬可拖曳）
 function renderDataTable(fields, filteredRows) {
   currentFields = fields;
   tableWrapperEl.style.display = 'block';
@@ -550,7 +531,7 @@ function setupHscroll() {
   tableHscrollEl.addEventListener('scroll', () => {
     tableWrapperEl.scrollLeft = tableHscrollEl.scrollLeft;
   });
-  window.addEventListener('resize', syncHscroll);
+  window.addEventListener('resize', () => { syncTableWidth(); syncHscroll(); });
 }
 
 function syncHscroll() {
@@ -623,10 +604,13 @@ function enableFixedCols(fields) {
   syncTableWidth();
 }
 
-// 表格寬度 = 各欄寬度總和（fixed-cols 下精準，不讓 max-content 內容撐開）
+// 表格寬度 = 各欄寬度總和，但至少填滿容器（欄位少時欄寬等比展開、標題對齊，
+// 不只佔左半邊）；總和超過容器時維持總和，靠橫向捲動看完整欄位
 function syncTableWidth() {
   const total = activeCols.reduce((sum, col) => sum + (parseFloat(col.style.width) || 0), 0);
-  tableEl.style.width = (total > 0 ? total : '') + (total > 0 ? 'px' : '');
+  if (!total) { tableEl.style.width = ''; return; }
+  const avail = tableWrapperEl.clientWidth || 0;
+  tableEl.style.width = Math.max(total, avail) + 'px';
 }
 
 function startColResize(e, i) {
@@ -670,53 +654,6 @@ function endColResize() {
   window.removeEventListener('pointercancel', endColResize);
 }
 
-
-// 欄位少（<5）：多欄清單。一列一人（第一欄為姓名、其餘欄位接在後面），
-// 桌機依寬度自動排成多欄，掃名單比卡片快；手機單欄。
-function renderRosterList(fields, rows) {
-  rosterListEl.style.display = 'grid';
-  rosterListEl.innerHTML = '';
-
-  // 排序藥丸列
-  const sortRow = document.createElement('div');
-  sortRow.className = 'roster-sort-row';
-  const sortLabel = document.createElement('span');
-  sortLabel.className = 'roster-sort-label';
-  sortLabel.textContent = '排序：';
-  sortRow.appendChild(sortLabel);
-  fields.forEach(f => {
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'roster-sort-pill' + (sortState.field === f ? ' active' : '');
-    const arrow = sortState.field === f ? (sortState.dir === 'asc' ? ' ▲' : ' ▼') : '';
-    pill.textContent = f + arrow;
-    pill.title = '點擊排序';
-    pill.addEventListener('click', () => handleSort(f));
-    sortRow.appendChild(pill);
-  });
-  rosterListEl.appendChild(sortRow);
-
-  rows.forEach(row => {
-    const item = document.createElement('div');
-    item.className = 'roster-item';
-    const name = document.createElement('span');
-    name.className = 'roster-name';
-    name.textContent = row[0] ?? '';
-    item.appendChild(name);
-    const metaParts = [];
-    fields.slice(1).forEach((f, i) => {
-      const v = String(row[i + 1] ?? '').trim();
-      if (v) metaParts.push(v);
-    });
-    if (metaParts.length) {
-      const meta = document.createElement('span');
-      meta.className = 'roster-meta';
-      meta.textContent = metaParts.join('・');
-      item.appendChild(meta);
-    }
-    rosterListEl.appendChild(item);
-  });
-}
 
 // ── 資料過長處理：行數上限截斷 + 氣泡提示完整內容 ──
 // 渲染後偵測內容被截斷的儲存格，標記 is-clamped（供 hover／點擊提示）
@@ -775,7 +712,7 @@ function hideCellTip(force) {
 }
 
 function setupCellTips() {
-  [tableBodyEl, rosterListEl].forEach(root => {
+  [tableBodyEl].forEach(root => {
     root.addEventListener('mouseover', e => {
       if (cellTipPin) return;
       const t = e.target.closest('.is-clamped');
@@ -853,7 +790,6 @@ function renderTableEmpty(msg) {
   emptyStateEl.textContent = msg;
   emptyStateEl.style.display = 'block';
   tableWrapperEl.style.display = 'none';
-  rosterListEl.style.display = 'none';
   tableHscrollEl.style.display = 'none';
   resultCountEl.textContent = '';
   currentData = { fields: [], rows: [] };
@@ -971,35 +907,6 @@ function setupSearch() {
   });
 }
 
-// 手機檢視切換（清單／表格）：僅窄螢幕顯示；切換只影響手機預設
-function setupViewToggle() {
-  const btnList = document.getElementById('btnViewList');
-  const btnTable = document.getElementById('btnViewTable');
-  if (!btnList || !btnTable) return;
-
-  function sync() {
-    btnList.classList.toggle('active', mobileViewMode === 'list');
-    btnTable.classList.toggle('active', mobileViewMode === 'table');
-    btnList.setAttribute('aria-pressed', mobileViewMode === 'list');
-    btnTable.setAttribute('aria-pressed', mobileViewMode === 'table');
-  }
-  function setMode(mode) {
-    mobileViewMode = mode;
-    try { localStorage.setItem(MVIEW_KEY, mode); } catch (e) {}
-    sync();
-    // 尚未載入資料時不要覆蓋空白狀態提示
-    if (searchBarEl.style.display !== 'none') renderTable();
-  }
-  btnList.addEventListener('click', () => setMode('list'));
-  btnTable.addEventListener('click', () => setMode('table'));
-  sync();
-
-  // 跨斷點（旋轉螢幕／縮放）時依新模式重繪
-  narrowMq.addEventListener('change', () => {
-    if (searchBarEl.style.display !== 'none') renderTable();
-  });
-}
-
 // C：還原訪客上次的搜尋字詞
 function restoreSearchMemory() {
   if (!currentActivityId) return;
@@ -1060,7 +967,6 @@ function showError(msg) {
   emptyStateEl.textContent = msg;
   emptyStateEl.style.display = 'block';
   tableWrapperEl.style.display = 'none';
-  rosterListEl.style.display = 'none';
   tableHscrollEl.style.display = 'none';
   searchBarEl.style.display = 'none';
 }

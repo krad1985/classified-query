@@ -233,25 +233,6 @@ input::placeholder { color: var(--ink-faint); }
 .result-count { font-size: .85rem; color: var(--ink-soft); white-space: nowrap; }
 .search-actions { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 
-/* 檢視模式切換（僅手機顯示） */
-.view-toggle {
-  display: none;
-  align-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--surface);
-}
-.view-toggle-btn {
-  border: none; background: transparent;
-  padding: .45rem .85rem; min-height: 40px;
-  font-size: .82rem; font-family: var(--font-sans); font-weight: 500;
-  color: var(--ink-soft); cursor: pointer;
-  transition: background .15s, color .15s;
-}
-.view-toggle-btn + .view-toggle-btn { border-left: 1px solid var(--line-strong); }
-.view-toggle-btn.active { background: var(--ink); color: var(--paper); }
-
 /* --- 表格（名冊正文） --- */
 .table-wrapper {
   overflow: auto;
@@ -393,49 +374,6 @@ tbody tr:hover td { background: var(--cinnabar-wash); }
 .table-hscroll::-webkit-scrollbar-thumb:hover { background: var(--cinnabar); }
 .table-hscroll-track { height: 1px; }
 
-/* --- 多欄名單清單（欄位 <5 時使用：一列一人，桌機自動排成多欄） --- */
-.roster-list {
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  column-gap: 2.5rem;
-  align-content: start;
-}
-.roster-sort-row {
-  grid-column: 1 / -1;
-  display: flex; align-items: center; gap: .45rem; flex-wrap: wrap;
-  padding: .5rem .75rem; margin-bottom: .35rem;
-  background: var(--surface); border: var(--hairline); border-radius: var(--radius);
-}
-.roster-sort-label { font-size: .82rem; color: var(--ink-soft); font-weight: 500; }
-.roster-sort-pill {
-  padding: .3rem .7rem; font-size: .8rem; font-weight: 500; color: var(--ink-soft);
-  background: transparent; border: 1px solid var(--line); border-radius: 999px;
-  cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
-  transition: all .15s;
-}
-.roster-sort-pill:hover { border-color: var(--cinnabar); color: var(--cinnabar); background: var(--cinnabar-wash); }
-.roster-sort-pill.active { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.roster-item {
-  display: flex; align-items: baseline; gap: .7rem;
-  padding: .5rem .15rem;
-  border-bottom: var(--hairline);
-  break-inside: avoid;
-}
-.roster-name {
-  flex: 0 0 auto; min-width: 4.2em;
-  font-family: var(--font-serif);
-  font-size: 1rem; font-weight: 700; color: var(--ink);
-  letter-spacing: .04em;
-}
-.roster-meta {
-  flex: 1; min-width: 0;
-  font-size: .85rem; color: var(--ink-soft); line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 640px) {
-  .roster-list { grid-template-columns: 1fr; }
-  .roster-name { min-width: 3.6em; }
-}
-
 /* 儲存格氣泡提示：hover 淡入；點擊釘選後可互動 */
 .cell-tip {
   position: fixed;
@@ -563,7 +501,6 @@ tbody tr:hover td { background: var(--cinnabar-wash); }
   .modal { width: 100%; max-width: 100%; border-radius: 0; height: 100vh; max-height: 100vh; }
   .modal-body { max-height: calc(100vh - 150px); }
   .search-actions { margin-left: 0; width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; }
-  .view-toggle { display: inline-flex; }
 }
 
 /* 尊重減少動效偏好 */
