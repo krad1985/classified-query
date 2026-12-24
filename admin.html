@@ -113,6 +113,11 @@
               <p class="hint" id="connectionHint"></p>
             </div>
             <div class="form-group">
+              <label for="actSheetName">工作表名稱（選填，留空取第一個）</label>
+              <input type="text" id="actSheetName" placeholder="表單回應 1">
+              <p class="hint">資料不在第一個工作表時填這裡，測試連線與分類值都會讀這張表；改了名稱請重新測試連線。</p>
+            </div>
+            <div class="form-group">
               <label for="actCategoryField">分類欄位 <span class="required">*</span></label>
               <select id="actCategoryField" required>
                 <option value="">（請先測試連線取得欄位）</option>
@@ -151,7 +156,7 @@
             </fieldset>
             <fieldset class="form-group">
               <legend>分類密碼鎖（選填）</legend>
-              <p class="hint">勾選要鎖住的分類，按「生成密碼」產生密碼。訪客需輸入該分類密碼才能查看。</p>
+              <p class="hint">按「生成密碼」產生密碼、「解除」取消鎖定，兩者都是按「儲存」後才生效。訪客需輸入該分類密碼才能查看。</p>
               <div id="categoryPwdList" class="category-pwd-list"></div>
               <p class="hint" id="catPwdHint"></p>
             </fieldset>
@@ -166,10 +171,6 @@
               <div id="catGroupMembers" class="cat-group-members"></div>
               <p class="hint" id="catGroupHint"></p>
             </fieldset>
-            <div class="form-group">
-              <label for="actSheetName">工作表名稱（選填，留空取第一個）</label>
-              <input type="text" id="actSheetName" placeholder="表單回應 1">
-            </div>
           </div>
           <footer class="modal-footer">
             <button type="button" class="btn btn-secondary" value="cancel">取消</button>
@@ -201,6 +202,6 @@
   </main>
 
   <script src="js/config.js?v=26"></script>
-  <script src="js/admin.js?v=24"></script>
+  <script src="js/admin.js?v=25"></script>
 </body>
 </html>

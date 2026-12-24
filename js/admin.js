@@ -338,17 +338,24 @@ function viewActivity(actId) {
   window.open(buildActivityLink(act), '_blank');
 }
 
-// 產生檢視頁活動連結（單位活動需帶 unit + unitToken 才能被檢視）
-function buildActivityLink(act) {
+// 分享連結：秘密參數（key / unitToken）放 fragment（# 之後），不送到伺服器、不進 log。
+// 帶 act 的連結本身就是通行證（後端免 unitToken 只回該活動），
+// unitToken 仍帶上，讓開啟後能看到該單位的活動列表。
+function shareUrl(path, query, secrets) {
+  const q = new URLSearchParams();
+  Object.entries(query || {}).forEach(([k, v]) => { if (v) q.set(k, v); });
+  const h = new URLSearchParams();
+  Object.entries(secrets || {}).forEach(([k, v]) => { if (v) h.set(k, v); });
+  return path + '?' + q.toString() + (h.toString() ? '#' + h.toString() : '');
+}
+
+// 產生檢視頁活動連結（單位活動帶 unit + unitToken，有存取金鑰一併帶上）
+function buildActivityLink(act, cat) {
   const base = location.origin + location.pathname.replace(/admin\.html$/, 'index.html');
-  const url = new URL(base);
-  url.searchParams.set('act', act.id);
-  if (act.unit) {
-    url.searchParams.set('unit', act.unit);
-    const unit = adminUnits.find(u => u.id === act.unit);
-    if (unit?.token) url.searchParams.set('unitToken', unit.token);
-  }
-  return url.toString();
+  const unit = act.unit ? adminUnits.find(u => u.id === act.unit) : null;
+  return shareUrl(base,
+    { act: act.id, cat: cat || '', unit: act.unit || '' },
+    { unitToken: unit?.token || '', key: act.accessKey || '' });
 }
 
 // 複製活動連結到剪貼簿
@@ -448,7 +455,7 @@ async function handleTestConnection(silent = false) {
   if (!url) { showHint(connectionHint, '請先輸入試算表網址', true); return; }
   if (!silent) { btnTestConnection.disabled = true; btnTestConnection.textContent = '測試中…'; }
   try {
-    const res = await api('testConnection', { url, ...authParams() });
+    const res = await api('testConnection', { url, sheetName: actSheetNameInput.value.trim(), ...authParams() });
     if (!res.ok) throw new Error(res.error);
     availableFields = res.fields || [];
     renderFieldOptions();
@@ -577,7 +584,7 @@ async function updateCategoryValues() {
   const sheetId = url ? extractSheetId(url) : null;
   if (!sheetId) return;
   try {
-    const res = await api('getCategoryValues', { url, field, ...authParams() });
+    const res = await api('getCategoryValues', { url, field, sheetName: actSheetNameInput.value.trim(), ...authParams() });
     if (res.ok) categoryValues = res.values || [];
   } catch (err) {
     // 若 action 未實作或失敗，改用分類密碼既有值 + 無清單
@@ -624,19 +631,24 @@ function renderCategoryPwdList() {
     btn.addEventListener('click', () => generatePasswordFor(btn.dataset.gen))
   );
   categoryPwdListEl.querySelectorAll('[data-clear]').forEach(btn =>
-    btn.addEventListener('click', () => { delete pendingProtected[btn.dataset.clear]; renderCategoryPwdList(); })
+    btn.addEventListener('click', () => {
+      delete pendingProtected[btn.dataset.clear];
+      showHint(catPwdHintEl, '已解除鎖定，按「儲存」後生效', false);
+      renderCategoryPwdList();
+    })
   );
   categoryPwdListEl.querySelectorAll('[data-link]').forEach(btn =>
     btn.addEventListener('click', () => copyCategoryLink(btn.dataset.link))
   );
 }
 
-// 複製單一分類的專屬查詢網址
+// 複製單一分類的專屬查詢網址（含 unit 與存取金鑰，秘密參數放 fragment；
+// 分類密碼不放進連結，另行給對方輸入）
 function copyCategoryLink(cat) {
   const actId = editActivityIdInput.value || '';
-  if (!actId) { showHint(catPwdHintEl, '請先儲存活動後再複製分類連結', true); return; }
-  const base = location.href.split('?')[0].replace(/admin\.html.*$/, 'index.html');
-  const url = `${base}?act=${encodeURIComponent(actId)}&cat=${encodeURIComponent(cat)}`;
+  const act = activities.find(a => a.id === actId);
+  if (!act) { showHint(catPwdHintEl, '請先儲存活動後再複製分類連結', true); return; }
+  const url = buildActivityLink(act, cat);
   navigator.clipboard.writeText(url).then(() => {
     showHint(catPwdHintEl, `已複製「${cat}」專屬網址`, false);
   }).catch(() => {
@@ -695,6 +707,10 @@ function addCategoryGroup() {
     showHint(catGroupHintEl, '組合名稱重複，請換一個', true);
     return;
   }
+  if (name === '全部' || name === '（未分類）') {
+    showHint(catGroupHintEl, '組合名稱不可用「全部」或「（未分類）」', true);
+    return;
+  }
   if (categoryValues.includes(name)) {
     showHint(catGroupHintEl, '組合名稱不可與既有分類相同', true);
     return;
@@ -718,29 +734,12 @@ function authParams() {
   return { pwd: adminPassword };
 }
 
-// 生成分類密碼（呼叫後端產生，系統給定）
-async function generatePasswordFor(cat) {
-  const actId = editActivityIdInput.value || 'NEW';
-  const btn = event.currentTarget;
-  btn.disabled = true;
-  try {
-    // 後端需要既有活動 ID；若為新增，先在本地生成
-    if (actId === 'NEW') {
-      pendingProtected[cat] = genLocalPassword();
-    } else {
-      const res = await api('generateCategoryPassword', { act: actId, cat, ...authParams() });
-      if (!res.ok) throw new Error(res.error);
-      pendingProtected[cat] = res.password;
-      // 同步更新活動列表
-      const act = activities.find(a => a.id === actId);
-      if (act) { act.protectedCategories = act.protectedCategories || {}; act.protectedCategories[cat] = res.password; }
-    }
-    renderCategoryPwdList();
-  } catch (err) {
-    showHint(catPwdHintEl, err.message, true);
-  } finally {
-    btn.disabled = false;
-  }
+// 生成分類密碼：只在前端產生、記在編輯狀態，按「儲存」時隨整包設定一次寫入。
+// 與「解除」一致都是儲存後生效，取消編輯不會動到現行密碼，也減少寫入次數。
+function generatePasswordFor(cat) {
+  pendingProtected[cat] = genLocalPassword();
+  showHint(catPwdHintEl, `已生成「${cat}」的新密碼，按「儲存」後生效（儲存前舊密碼仍可用）`, false);
+  renderCategoryPwdList();
 }
 
 function genLocalPassword() {
@@ -827,14 +826,15 @@ async function handleChangePassword() {
   }
 }
 
-// API 統一呼叫
+// API 統一呼叫：一律 POST，管理密碼等秘密放 body，不進 URL，
+// 大型資料（活動設定）也不受 GET URL 長度限制
 async function api(action, params = {}) {
-  const url = new URL(CONFIG.GAS_URL);
-  url.searchParams.set('action', action);
+  const body = new URLSearchParams();
+  body.set('action', action);
   Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+    if (v !== undefined && v !== null && v !== '') body.set(k, v);
   });
-  const resp = await fetch(url);
+  const resp = await fetch(CONFIG.GAS_URL, { method: 'POST', body });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return resp.json();
 }

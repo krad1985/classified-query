@@ -14,10 +14,15 @@ const PROP_ADMIN_HASH = 'ADMIN_PWD_HASH';
 const PROP_ADMIN_SALT = 'ADMIN_PWD_SALT';
 const CACHE_PREFIX = 'CLASSIFIED_V2_DATA_';
 const CACHE_TTL = 60; // 秒
+const UNCLASSIFIED = '（未分類）'; // 分類欄位空白的列歸入此籤，人數才對得起來
 
 /**
- * 主進入點
+ * 主進入點（前端一律 POST：密碼與 token 放 body，不進 URL；
+ * doGet 保留相容舊版前端）
  */
+function doPost(e) {
+  return doGet(e);
+}
 function doGet(e) {
   const action = e?.parameter?.action || 'listActivities';
   const token = e?.parameter?.token || '';
@@ -58,9 +63,6 @@ function doGet(e) {
       case 'deleteActivity':
         result = handleDeleteActivity(e.parameter);
         break;
-      case 'generateCategoryPassword':
-        result = handleGenerateCategoryPassword(e.parameter);
-        break;
       case 'changePassword':
         result = handleChangePassword(e.parameter);
         break;
@@ -97,7 +99,23 @@ function handleListActivities(params) {
   const unitId = params.unit || '';
   const unitToken = params.unitToken || '';
 
+  // 帶 act 的活動連結本身就是通行證：沒帶 unitToken 也能開該活動
+  // （比照 volunteer-query；分類密碼與活動金鑰仍各自把關）。
+  // 單位活動「列表」仍需 unitToken，只回傳連結指定的那一個活動；
+  // 帶錯 unitToken 不放行。
+  const actOnly = () => {
+    if (!params.act) return null;
+    const act = getActivityById(params.act);
+    if (!act || !act.unit) return null;
+    if (unitId && act.unit !== unitId) return null;
+    const unit = getUnitById(act.unit);
+    if (!unit) return null;
+    return { ok: true, activities: [{ id: act.id, name: act.name }], publicToken: unit.token || '' };
+  };
+
   if (!unitId) {
+    const single = actOnly();
+    if (single) return single;
     // 公開活動
     const activities = index.activityIds
       .map(id => getActivityById(id))
@@ -110,6 +128,7 @@ function handleListActivities(params) {
   const unit = getUnitById(unitId);
   if (!unit) return { ok: false, error: '找不到該單位' };
   if (!unit.token || unit.token !== unitToken) {
+    if (!unitToken) { const single = actOnly(); if (single) return single; }
     return { ok: false, code: 'NEED_UNIT_TOKEN', error: '單位 Token 驗證失敗' };
   }
   const activities = index.activityIds
@@ -163,7 +182,7 @@ function handleGetActivityInfo(params) {
   if (!data.ok) return data;
 
   const rawCategories = collectCategories(data.rawRows, activity.categoryField);
-  const protectedSet = activity.protectedCategories || {};
+  const protectedSet = normalizeProtectedSet(activity);
   const categories = buildDisplayCategories(rawCategories, protectedSet, activity.categoryGroups || []);
 
   return {
@@ -190,7 +209,8 @@ function handleGetActivityInfo(params) {
 
 /**
  * 組合顯示用分類清單：
- * - 有 categoryGroups 時，成員分類隱藏，改以組合呈現（count 為成員合計）
+ * - 有 categoryGroups 時，成員分類隱藏，改以組合呈現
+ *   （count 只計未鎖定成員，與點進去實際看到的筆數一致）
  * - 組合一律視為未鎖定（成員中的鎖定分類會在 getList 時排除，不洩漏資料）
  * - 組合名稱不得與任何原始分類相同：同名時該組合略過（避免查詢歧義）
  */
@@ -204,7 +224,7 @@ function buildDisplayCategories(rawCategories, protectedSet, groups) {
   (Array.isArray(groups) ? groups : []).forEach(g => {
     if (!g || !g.name) return;
     const name = String(g.name).trim();
-    if (!name || rawNames.has(name)) return;
+    if (!name || name === '全部' || name === UNCLASSIFIED || rawNames.has(name)) return;
     const members = (Array.isArray(g.members) ? g.members : [])
       .map(m => String(m).trim())
       .filter((m, i, arr) => m && arr.indexOf(m) === i && rawNames.has(m));
@@ -215,7 +235,7 @@ function buildDisplayCategories(rawCategories, protectedSet, groups) {
 
   const out = validGroups.map(g => ({
     name: g.name,
-    count: g.members.reduce((sum, m) => sum + (countByName[m] || 0), 0),
+    count: g.members.reduce((sum, m) => sum + (protectedSet[m] ? 0 : (countByName[m] || 0)), 0),
     locked: false,
     isGroup: true,
     members: g.members
@@ -283,12 +303,69 @@ function computeRecColWidths(headers, rawRows, fields) {
 }
 
 /**
+ * 分類值正規化：前後空白一律 trim（表單回應常見），空白歸入「（未分類）」。
+ * 分類清單、單一分類查詢、「全部」排除鎖定列都用同一個判斷，
+ * 避免清單看得到、點進去 0 筆，或鎖定列因空白對不上而漏出。
+ */
+function categoryValue(row, field) {
+  const v = String(row[field] ?? '').trim();
+  return v || UNCLASSIFIED;
+}
+
+/** 鎖定分類設定正規化：key trim、密碼轉字串、空密碼視同未鎖定 */
+function normalizeProtectedSet(activity) {
+  const out = {};
+  const src = (activity && activity.protectedCategories) || {};
+  Object.keys(src).forEach(k => {
+    const name = String(k).trim();
+    const pwd = src[k] == null ? '' : String(src[k]);
+    if (name && pwd) out[name] = pwd;
+  });
+  return out;
+}
+
+/**
+ * 依分類過濾列（純函式，供測試）：
+ * - cat 為空（全部）：僅回傳未鎖定分類的列
+ * - cat 命中組合且不是原始分類名：展開成員，鎖定成員一律排除
+ * - cat 與原始分類同名時以原始分類為準（組合建立後試算表才新增同名分類，
+ *   不可藉組合繞過該分類的密碼或查到別人的資料）
+ * - cat 為鎖定分類且密碼不符：回 { needPwd: true }
+ */
+function filterCategoryRows(rows, activity, cat, pwd) {
+  const field = activity.categoryField;
+  const protectedSet = normalizeProtectedSet(activity);
+  const name = String(cat || '').trim();
+
+  if (!name) {
+    return { rows: rows.filter(r => !protectedSet[categoryValue(r, field)]) };
+  }
+
+  const rawNames = new Set(rows.map(r => categoryValue(r, field)));
+  const group = (activity.categoryGroups || []).find(g =>
+    g && String(g.name || '').trim() === name);
+  if (group && name !== '全部' && name !== UNCLASSIFIED && !rawNames.has(name)) {
+    const memberSet = {};
+    (group.members || []).forEach(m => {
+      const member = String(m).trim();
+      if (member && !protectedSet[member]) memberSet[member] = true;
+    });
+    return { rows: rows.filter(r => memberSet[categoryValue(r, field)]) };
+  }
+
+  if (protectedSet[name] && protectedSet[name] !== pwd) {
+    return { needPwd: true, rows: [] };
+  }
+  return { rows: rows.filter(r => categoryValue(r, field) === name) };
+}
+
+/**
  * 取得指定活動的報名名單（依分類過濾 + 密碼驗證）
  * params: act, token, cat, pwd
  */
 function handleGetList(params) {
   const actId = params.act;
-  const cat = params.cat || '';
+  const cat = String(params.cat || '').trim();
   const pwd = params.pwd || '';
 
   if (!actId) return { ok: false, error: '缺少活動 ID' };
@@ -299,47 +376,31 @@ function handleGetList(params) {
   const auth = authorizeActivity(params, activity);
   if (!auth.ok) return { ok: false, code: auth.code, error: auth.error };
 
-  const categoryField = activity.categoryField;
-  const protectedSet = activity.protectedCategories || {};
+  const protectedSet = normalizeProtectedSet(activity);
+  const isGroupName = (activity.categoryGroups || []).some(g =>
+    g && String(g.name || '').trim() === cat);
 
-  // 分類組合：cat 命中組合名稱時，展開為成員分類集合
-  // 成員中的鎖定分類一律排除，避免藉組合繞過密碼
-  let memberSet = null;
-  const group = (activity.categoryGroups || []).find(g => g && g.name === cat);
-  if (group) {
-    memberSet = {};
-    (group.members || []).forEach(m => {
-      if (!protectedSet[m]) memberSet[m] = true;
-    });
-  }
-
-  // 若指定分類且該分類被鎖定，需驗證密碼
-  if (cat && !memberSet && protectedSet[cat] && protectedSet[cat] !== pwd) {
-    return { ok: false, code: 'NEED_PWD', error: '此分類已鎖定，需輸入正確密碼' };
-  }
-
-  // 快取（key 含 cacheVersion，變更設定後世代遞增使舊快取失效）
+  // 快取（key 含 cacheVersion，變更設定後世代遞增使舊快取失效）。
+  // 組合名稱需先讀資料確認沒有同名原始分類，不走快取捷徑；
+  // 鎖定分類先驗密碼才准讀快取，未解鎖者拿不到已解鎖的結果。
   const cacheKey = CACHE_PREFIX + actId + '_v' + (activity.cacheVersion || 0) + '_' + cat;
   const cache = CacheService.getScriptCache();
-  const cached = cache.get(cacheKey);
-  if (cached) return JSON.parse(cached);
+  if (!isGroupName) {
+    if (cat && protectedSet[cat] && protectedSet[cat] !== pwd) {
+      return { ok: false, code: 'NEED_PWD', error: '此分類已鎖定，需輸入正確密碼' };
+    }
+    const cached = cache.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  }
 
   const data = readSpreadsheetData(activity);
   if (!data.ok) return data;
 
-  // 過濾分類
-  let rows;
-  if (memberSet) {
-    rows = data.rawRows.filter(r => memberSet[String(r[categoryField] ?? '').trim()]);
-  } else if (cat) {
-    rows = data.rawRows.filter(r => String(r[categoryField] ?? '') === cat);
-  } else {
-    // 未指定分類時：僅回傳「未鎖定分類」的列，避免洩漏鎖定資料
-    rows = data.rawRows.filter(r => {
-      const c = String(r[categoryField] ?? '');
-      return !(protectedSet[c]);
-    });
+  const filtered = filterCategoryRows(data.rawRows, activity, cat, pwd);
+  if (filtered.needPwd) {
+    return { ok: false, code: 'NEED_PWD', error: '此分類已鎖定，需輸入正確密碼' };
   }
+  const rows = filtered.rows;
 
   // 只取白名單欄位（rawRows 為以欄位名為 key 的物件）
   const projected = rows.map(row => {
@@ -382,6 +443,16 @@ function resolveAdminAuth(params) {
 }
 
 /**
+ * 依指定工作表名稱取工作表：留空取第一個（預設），
+ * 有指定就取指定的，找不到回 null（讓呼叫端報錯，不要默默讀錯表）
+ */
+function pickSheet(ss, sheetName) {
+  const name = String(sheetName || '').trim();
+  if (!name) return ss.getSheets()[0];
+  return ss.getSheetByName(name);
+}
+
+/**
  * 測試試算表連線並回傳欄位清單（含分類欄位建議用下拉）
  */
 function handleTestConnection(params) {
@@ -396,9 +467,12 @@ function handleTestConnection(params) {
 
   try {
     const ss = SpreadsheetApp.openById(sheetId);
-    const sheet = ss.getSheets()[0];
-    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-    return { ok: true, fields: headers.filter(h => h), sheetName: sheet.getName() };
+    const sheet = pickSheet(ss, params.sheetName);
+    if (!sheet) return { ok: false, error: '找不到指定工作表：' + String(params.sheetName).trim() };
+    // 欄位名 trim 後回傳，與讀資料時的 headers 一致，選的欄位才對得上
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+      .map(h => String(h).trim()).filter(h => h);
+    return { ok: true, fields: headers, sheetName: sheet.getName() };
   } catch (err) {
     const msg = err.toString();
     if (msg.includes('permission') || msg.includes('權限') || msg.includes('找不到')) {
@@ -425,20 +499,21 @@ function handleGetCategoryValues(params) {
 
   try {
     const ss = SpreadsheetApp.openById(sheetId);
-    const sheet = ss.getSheets()[0];
+    const sheet = pickSheet(ss, params.sheetName);
+    if (!sheet) return { ok: false, error: '找不到指定工作表：' + String(params.sheetName).trim() };
     const lastRow = sheet.getLastRow();
     const lastCol = sheet.getLastColumn();
     if (lastRow < 2) return { ok: true, values: [] };
 
     const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
-    const idx = headers.indexOf(field);
+    const idx = headers.indexOf(String(field).trim());
     if (idx < 0) return { ok: true, values: [] };
 
     const data = sheet.getRange(2, idx + 1, lastRow - 1, 1).getValues().flat();
     const set = {};
     data.forEach(v => {
       const s = String(v).trim();
-      if (s) set[s] = true;
+      set[s || UNCLASSIFIED] = true; // 空白也列出，後台才能鎖定／組合「（未分類）」
     });
     const values = Object.keys(set).sort((a, b) => a.localeCompare(b, 'zh-TW'));
     return { ok: true, values };
@@ -626,24 +701,56 @@ function handleSetUnitPassword(params) {
 }
 
 /**
- * 清理分類組合設定：僅保留 {name, members[]} 結構，去空、去重、去無成員的組合
+ * 清理分類組合設定：僅保留 {name, members[]} 結構，去空、去重、去無成員的組合。
+ * - 組合名不可用保留字「全部」「（未分類）」
+ * - 同一分類只能屬於一個組合（先出現的組合優先），避免同一人出現在兩個組合
  */
 function sanitizeCategoryGroups(data) {
   const groups = Array.isArray(data.categoryGroups) ? data.categoryGroups : [];
   const out = [];
   const seen = {};
+  const usedMembers = {};
   groups.forEach(g => {
     if (!g || typeof g.name !== 'string') return;
     const name = g.name.trim();
-    if (!name || seen[name]) return;
+    if (!name || name === '全部' || name === UNCLASSIFIED || seen[name]) return;
     const members = (Array.isArray(g.members) ? g.members : [])
       .map(m => String(m).trim())
-      .filter((m, i, arr) => m && arr.indexOf(m) === i);
-    if (!members.length) return;
-    out.push({ name, members });
+      .filter(m => m && !usedMembers[m]);
+    // 去重（同一組合內重複列的成員）
+    const uniq = members.filter((m, i, arr) => arr.indexOf(m) === i);
+    if (!uniq.length) return;
+    uniq.forEach(m => { usedMembers[m] = true; });
+    out.push({ name, members: uniq });
     seen[name] = true;
   });
   data.categoryGroups = out;
+}
+
+/** 下一個快取世代：由後端依既有紀錄遞增，不信任前端傳來的值 */
+function nextCacheVersion(existing) {
+  return ((existing && existing.cacheVersion) || 0) + 1;
+}
+
+/**
+ * 寫入活動設定（新增或更新）。
+ * 分類密碼的生成與解除都只是前端編輯狀態，按儲存時隨整包設定一次寫入，
+ * 不再有「生成立即生效、解除等儲存」的不一致，也減少寫入次數。
+ */
+function persistActivity(activityData, existing) {
+  activityData.protectedCategories = normalizeProtectedSet(activityData);
+  sanitizeCategoryGroups(activityData);
+  activityData.cacheVersion = nextCacheVersion(existing);
+  if (!activityData.id) {
+    activityData.id = 'act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    saveActivityRecord(activityData);
+    const index = getConfigIndex();
+    index.activityIds.push(activityData.id);
+    saveConfigIndex(index);
+  } else {
+    saveActivityRecord(activityData);
+  }
+  return { ok: true, id: activityData.id };
 }
 
 /**
@@ -661,45 +768,19 @@ function handleSaveActivity(params) {
     const activityData = JSON.parse(params.data || '{}');
     // 鎖定 unit 為自己的單位
     activityData.unit = unit.id;
-    // 單位管理員不能設定存取金鑰以外的欄位限制？仍可設 accessKey（單位的公開金鑰由總管理員控管）
-    activityData.protectedCategories = activityData.protectedCategories || {};
-    sanitizeCategoryGroups(activityData);
-    activityData.cacheVersion = (activityData.cacheVersion || 0) + 1;
-
-    if (!activityData.id) {
-      activityData.id = 'act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      saveActivityRecord(activityData);
-      const index = getConfigIndex();
-      index.activityIds.push(activityData.id);
-      saveConfigIndex(index);
-    } else {
-      // 更新：確保編輯的是自己單位的活動
-      const existing = getActivityById(activityData.id);
-      if (!existing) return { ok: false, error: '找不到該活動' };
-      if (existing.unit !== unit.id) return { ok: false, error: '不可編輯其他單位的活動' };
-      saveActivityRecord(activityData);
-    }
-    return { ok: true, id: activityData.id };
+    if (!activityData.id) return persistActivity(activityData, null);
+    // 更新：確保編輯的是自己單位的活動
+    const existing = getActivityById(activityData.id);
+    if (!existing) return { ok: false, error: '找不到該活動' };
+    if (existing.unit !== unit.id) return { ok: false, error: '不可編輯其他單位的活動' };
+    return persistActivity(activityData, existing);
   }
 
   if (!verifyAdminPassword(params.pwd)) return { ok: false, error: '管理密碼錯誤' };
 
   const activityData = JSON.parse(params.data || '{}');
-  activityData.protectedCategories = activityData.protectedCategories || {};
-  sanitizeCategoryGroups(activityData);
-  activityData.cacheVersion = (activityData.cacheVersion || 0) + 1;
-
-  if (!activityData.id) {
-    activityData.id = 'act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    saveActivityRecord(activityData);
-    const index = getConfigIndex();
-    index.activityIds.push(activityData.id);
-    saveConfigIndex(index);
-  } else {
-    saveActivityRecord(activityData);
-  }
-
-  return { ok: true, id: activityData.id };
+  const existing = activityData.id ? getActivityById(activityData.id) : null;
+  return persistActivity(activityData, existing);
 }
 
 /**
@@ -736,36 +817,6 @@ function handleDeleteActivity(params) {
   index.activityIds = index.activityIds.filter(a => a !== id);
   saveConfigIndex(index);
   return { ok: true };
-}
-
-/**
- * 生成分類密碼（總管理員或該單位管理員）並回存
- */
-function handleGenerateCategoryPassword(params) {
-  const actId = params.act;
-  const cat = params.cat;
-  if (!actId || !cat) return { ok: false, error: '缺少活動或分類' };
-
-  const activity = getActivityById(actId);
-  if (!activity) return { ok: false, error: '找不到該活動' };
-
-  // 單位管理員：驗證屬於自己單位
-  if (params.unit && params.unitPwd) {
-    const unit = getUnitById(params.unit);
-    if (!unit) return { ok: false, error: '找不到該單位' };
-    if (!verifyUnitAdminPassword(unit, params.unitPwd)) return { ok: false, error: '單位管理密碼錯誤' };
-    if (activity.unit !== unit.id) return { ok: false, error: '不可編輯其他單位的活動' };
-  } else if (!verifyAdminPassword(params.pwd)) {
-    return { ok: false, error: '管理密碼錯誤' };
-  }
-
-  activity.protectedCategories = activity.protectedCategories || {};
-  const password = generateCategoryPassword();
-  activity.protectedCategories[cat] = password;
-  activity.cacheVersion = (activity.cacheVersion || 0) + 1;
-
-  saveActivityRecord(activity);
-  return { ok: true, password, cat };
 }
 
 /**
@@ -907,15 +958,6 @@ function generatePublicToken() {
   return 'pub_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-function generateCategoryPassword() {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  let pwd = '';
-  for (let i = 0; i < 6; i++) {
-    pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return pwd;
-}
-
 function verifyAdminPassword(pwd) {
   const props = PropertiesService.getScriptProperties();
   const hash = props.getProperty(PROP_ADMIN_HASH);
@@ -1000,8 +1042,7 @@ function readSpreadsheetData(activity) {
 function collectCategories(rows, field) {
   const map = {};
   rows.forEach(r => {
-    const v = String(r[field] ?? '').trim();
-    if (!v) return;
+    const v = categoryValue(r, field);
     map[v] = (map[v] || 0) + 1;
   });
   return Object.entries(map).map(([name, count]) => ({ name, count }))

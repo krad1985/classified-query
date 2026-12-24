@@ -81,29 +81,43 @@ async function init() {
     const params = new URLSearchParams(location.search);
     const urlAct = params.get('act');
     const urlCat = params.get('cat');
-    const urlKey = params.get('key'); // 活動金鑰（選擇性）
+    // 秘密參數（unitToken / key / pwd）放 fragment；舊版 query 連結仍相容，
+    // 讀完立刻從網址列清掉，避免留在瀏覽紀錄或被複製轉貼
+    const secrets = readLinkSecrets(location.search, location.hash);
+    scrubSecretsFromUrl();
 
     // 單位參數：URL 優先，其次 config.js
     activeUnit = params.get('unit') || (typeof CONFIG !== 'undefined' && CONFIG.UNIT) || '';
-    activeUnitToken = params.get('unitToken') || (typeof CONFIG !== 'undefined' && CONFIG.UNIT_TOKEN) || '';
+    activeUnitToken = secrets.unitToken || (typeof CONFIG !== 'undefined' && CONFIG.UNIT_TOKEN) || '';
 
-    // 若網址指定活動金鑰，先記住
-    if (urlKey) unlockedActivityKeys.set(urlAct, urlKey);
+    // 若網址指定活動金鑰／分類密碼，先記住
+    if (secrets.key && urlAct) unlockedActivityKeys.set(urlAct, secrets.key);
+    if (secrets.pwd && urlCat) unlockedCats.set(urlCat, secrets.pwd);
 
     // 活動列表載入失敗（如單位連結缺 unitToken）不直接中止；
     // 若網址有指定 act，仍嘗試載入該活動
     let listError = null;
     try {
-      await loadActivities();
+      await loadActivities(urlAct);
     } catch (err) {
       listError = err;
     }
 
-    // 活動選擇
-    if (urlAct && activities.some(a => a.id === urlAct)) {
-      currentActivityId = urlAct;
-    } else if (urlAct && listError) {
-      currentActivityId = urlAct;
+    // 活動選擇：網址指定了 act 就只開那個活動，找不到就明講，
+    // 不要默默打開別的活動讓人以為連結的分類沒資料
+    if (urlAct) {
+      if (activities.some(a => a.id === urlAct) || listError) {
+        currentActivityId = urlAct;
+      } else {
+        renderTabs();
+        showError('找不到連結指定的活動，可能已刪除或連結不完整');
+        setupSearch();
+        setupViewToggle();
+        setupModalEvents();
+        setupHscroll();
+        setupCellTips();
+        return;
+      }
     } else {
       currentActivityId = activities[0]?.id || null;
     }
@@ -144,8 +158,10 @@ async function init() {
 }
 
 // 載入活動列表
-async function loadActivities() {
+async function loadActivities(urlAct) {
   const params = {};
+  // 帶 act 的連結本身就是通行證（後端只回該活動），沒帶 unitToken 也能開
+  if (urlAct) params.act = urlAct;
   if (activeUnit) { params.unit = activeUnit; params.unitToken = activeUnitToken; }
   const res = await fetchJSON('listActivities', params);
   if (!res.ok) throw new Error(res.error || '載入活動失敗', { cause: { code: res.code } });
@@ -351,13 +367,9 @@ async function confirmUnlock() {
 
 // 複製分類連結
 function copyCategoryLink() {
-  const url = new URL(location.origin + location.pathname);
-  if (activeUnit) { url.searchParams.set('unit', activeUnit); url.searchParams.set('unitToken', activeUnitToken); }
-  const key = unlockedActivityKeys.get(currentActivityId);
-  if (key) url.searchParams.set('key', key);
-  url.searchParams.set('act', currentActivityId);
-  url.searchParams.set('cat', currentCategory);
-  const text = url.toString();
+  const text = shareUrl(location.origin + location.pathname,
+    { act: currentActivityId, cat: currentCategory, unit: activeUnit },
+    { unitToken: activeUnitToken, key: unlockedActivityKeys.get(currentActivityId) || '' });
   navigator.clipboard.writeText(text).then(() => {
     const old = btnCopyLink.textContent;
     btnCopyLink.textContent = '已複製';
@@ -1073,14 +1085,40 @@ function setupModalEvents() {
 btnPrintRoster.addEventListener('click', printRoster);
 }
 
-// 統一 fetch 包裝
-async function fetchJSON(action, params = {}) {
-  const url = new URL(CONFIG.GAS_URL);
-  url.searchParams.set('action', action);
-  Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+/* ===== 分享連結的秘密參數 =====
+ * unitToken / key / pwd 放 URL fragment（# 之後）：fragment 不送到伺服器、
+ * 不進 log，點連結免輸入的便利保留。舊版 ?key= 連結仍相容，讀到後立刻清掉。 */
+function readLinkSecrets(search, hash) {
+  const q = new URLSearchParams(search || '');
+  const h = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const pick = k => h.get(k) || q.get(k) || '';
+  return { pwd: pick('pwd'), key: pick('key'), unitToken: pick('unitToken') };
+}
+function shareUrl(path, query, secrets) {
+  const q = new URLSearchParams();
+  Object.entries(query || {}).forEach(([k, v]) => { if (v) q.set(k, v); });
+  const h = new URLSearchParams();
+  Object.entries(secrets || {}).forEach(([k, v]) => { if (v) h.set(k, v); });
+  return path + '?' + q.toString() + (h.toString() ? '#' + h.toString() : '');
+}
+function scrubSecretsFromUrl() {
+  const url = new URL(location.href);
+  let changed = false;
+  ['pwd', 'key', 'unitToken'].forEach(k => {
+    if (url.searchParams.has(k)) { url.searchParams.delete(k); changed = true; }
   });
-  const resp = await fetch(url);
+  if (url.hash) { url.hash = ''; changed = true; }
+  if (changed) history.replaceState(null, '', url.toString());
+}
+
+// 統一 fetch 包裝：一律 POST，密碼與 token 放 body，不進 URL
+async function fetchJSON(action, params = {}) {
+  const body = new URLSearchParams();
+  body.set('action', action);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') body.set(k, v);
+  });
+  const resp = await fetch(CONFIG.GAS_URL, { method: 'POST', body });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return resp.json();
 }
