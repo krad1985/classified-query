@@ -29,6 +29,7 @@ const tabsEl = document.getElementById('activityTabs');
 const categoryBarEl = document.getElementById('categoryBar');
 const categoryLabelEl = document.getElementById('categoryLabel');
 const categoryTabsEl = document.getElementById('categoryTabs');
+const categorySelectEl = document.getElementById('categorySelect');
 const btnCopyLink = document.getElementById('btnCopyLink');
 const categorySearchInput = document.getElementById('categorySearch');
 const searchBarEl = document.getElementById('searchBar');
@@ -413,6 +414,20 @@ function renderCategoryTabs() {
   if (!activityInfo) return;
   categoryLabelEl.textContent = activityInfo.categoryField || '分類';
   categoryTabsEl.innerHTML = '';
+
+  // 手機版下拉選單（與分類籤同一份資料，CSS 決定顯示哪個）
+  categorySelectEl.innerHTML = '';
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = '全部';
+  categorySelectEl.appendChild(allOpt);
+  categories.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.name;
+    opt.textContent = `${c.name} (${c.count})` + (c.locked && !unlockedCats.has(c.name) ? '・需密碼' : '');
+    categorySelectEl.appendChild(opt);
+  });
+  categorySelectEl.value = currentCategory || '';
 
   // 「全部」籤（不受分類搜尋影響）
   const allBtn = document.createElement('button');
@@ -963,6 +978,8 @@ function setupSearch() {
   });
 
   // 分類搜尋：只影響分類籤的本地顯示
+  categorySelectEl.addEventListener('change', () => switchCategory(categorySelectEl.value));
+
   categorySearchInput.addEventListener('input', () => {
     categoryFilter = categorySearchInput.value;
     renderCategoryTabs();

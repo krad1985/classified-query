@@ -189,6 +189,8 @@ input::placeholder { color: var(--ink-faint); }
 }
 .category-label { font-weight: 700; font-size: .875rem; color: var(--ink); white-space: nowrap; margin-right: .25rem; }
 .category-tabs { display: flex; gap: .5rem; flex-wrap: wrap; flex: 1; }
+/* 手機版分類下拉（桌面隱藏） */
+.category-select { display: none; }
 .category-tab {
   display: inline-flex; align-items: center; gap: .35rem;
   padding: .4375rem .75rem; font-size: .875rem; color: var(--ink);
@@ -483,9 +485,14 @@ tbody tr:hover td { background: #fafbfc; }
   .site-header h1 { font-size: 1.125rem; }
   .subtitle { display: none; }
   .container { padding: 1rem 1rem 2rem; }
-  .category-label { flex: 0 0 100%; }
-  .category-filter { flex: 1 1 100%; }
-  .category-filter input[type="search"] { width: 100%; }
+  .category-tabs, .category-filter { display: none; }
+  .category-select {
+    display: block; flex: 1; min-width: 0;
+    padding: .5rem .75rem; font-size: .9375rem;
+    border: 1px solid var(--line-strong); border-radius: 6px;
+    background: var(--surface); color: var(--ink);
+    font-family: var(--font-sans);
+  }
   thead th, tbody td { padding: .625rem .75rem; font-size: .875rem; }
   .form-row .form-group { min-width: 100%; }
   .modal { width: 100%; max-width: 100%; border-radius: 0; height: 100vh; max-height: 100vh; }
