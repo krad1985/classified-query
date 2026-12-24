@@ -42,6 +42,11 @@ const tableHeadEl = document.getElementById('tableHead');
 const tableBodyEl = document.getElementById('tableBody');
 const emptyStateEl = document.getElementById('emptyState');
 const tableWrapperEl = document.getElementById('tableWrapper');
+const tablePane1El = document.getElementById('tablePane1');
+const tablePane2El = document.getElementById('tablePane2');
+const table2El = document.getElementById('dataTable2');
+const tableHead2El = document.getElementById('tableHead2');
+const tableBody2El = document.getElementById('tableBody2');
 const tableHscrollEl = document.getElementById('tableHscroll');
 const tableHscrollTrackEl = document.getElementById('tableHscrollTrack');
 const lastUpdatedEl = document.getElementById('lastUpdated');
@@ -519,37 +524,50 @@ function renderTable() {
   renderDataTable(viewFields, viewRows);
 }
 
-// 雙欄表格狀態（欄位少且螢幕夠寬時，名單分左右兩組並排）
+// 雙欄表格狀態（欄位少且螢幕夠寬時，名單分左右兩張表並排）
 let dualTableOn = false;
 const DUAL_MIN_WIDTH = 900;
+const DUAL_GAP = 16;
 
 // 全寬表格（標題列可點擊排序、欄寬可拖曳）
-// 欄位少（<5）且寬度足夠時改雙欄：同一張表格重複兩組欄位，
-// 左半放前半名單、右半放後半，標題與欄位對齊都保留，一屏看兩倍人數
+// 欄位少（<5）且寬度足夠時改雙欄：兩張分開的表格、中間留間隔，
+// 左表放前半名單、右表放後半，標題與欄位對齊都保留，一屏看兩倍人數
 function renderDataTable(fields, filteredRows) {
-  tableWrapperEl.style.display = 'block';
+  tableWrapperEl.style.display = 'block'; // 先顯示才量得到容器寬度
   const dual = fields.length > 0 && fields.length < 5 && filteredRows.length > 1 &&
     tableWrapperEl.clientWidth >= DUAL_MIN_WIDTH;
   dualTableOn = dual;
+  tableWrapperEl.style.display = dual ? 'flex' : 'block';
+  tableWrapperEl.classList.toggle('dual-tables', dual);
+  tablePane2El.style.display = dual ? 'block' : 'none';
 
-  let renderFields = fields;
-  let renderRows = filteredRows;
+  currentFields = dual ? fields.concat(fields) : fields;
+  activeCols = [];
   if (dual) {
     const half = Math.ceil(filteredRows.length / 2);
-    const blank = Array(fields.length).fill('');
-    renderFields = fields.concat(fields);
-    renderRows = filteredRows.slice(0, half)
-      .map((row, i) => row.concat(filteredRows[i + half] || blank));
+    const paneWidth = Math.floor((tableWrapperEl.clientWidth - DUAL_GAP) / 2);
+    buildColgroup(tableEl, fields, paneWidth);
+    buildColgroup(table2El, fields, paneWidth);
+    fillTable(tableHeadEl, tableBodyEl, fields, filteredRows.slice(0, half), 0);
+    fillTable(tableHead2El, tableBody2El, fields, filteredRows.slice(half), fields.length);
+    markClampedCells(tableBodyEl, 'td');
+    markClampedCells(tableBody2El, 'td');
+  } else {
+    buildColgroup(tableEl, fields, 0);
+    fillTable(tableHeadEl, tableBodyEl, fields, filteredRows, 0);
+    markClampedCells(tableBodyEl, 'td');
   }
-  currentFields = renderFields;
-  buildColgroup(renderFields, dual);
+  syncHscroll();
+}
 
-  tableHeadEl.innerHTML = '';
+// 填一張表的標題與內容；colOffset 供雙欄時欄寬拖曳對應 activeCols
+function fillTable(headEl, bodyEl, fields, rows, colOffset) {
+  headEl.innerHTML = '';
   const tr = document.createElement('tr');
-  renderFields.forEach((f, i) => {
+  fields.forEach((f, i) => {
     const th = document.createElement('th');
     th.scope = 'col';
-    th.className = 'sortable' + (dual && i === fields.length ? ' dual-sep' : '');
+    th.className = 'sortable';
     th.title = f + '（點擊排序）';
     const inner = document.createElement('span');
     inner.className = 'th-inner';
@@ -568,22 +586,21 @@ function renderDataTable(fields, filteredRows) {
     th.addEventListener('click', () => handleSort(f));
     tr.appendChild(th);
 
-    // 欄寬拖曳把手（只在可捲動的寬表格提供）
+    // 欄寬拖曳把手
     const grip = document.createElement('span');
     grip.className = 'col-grip';
     grip.title = '拖曳調整欄寬';
-    grip.addEventListener('pointerdown', e => startColResize(e, i));
+    grip.addEventListener('pointerdown', e => startColResize(e, colOffset + i));
     grip.addEventListener('click', e => e.stopPropagation());
     th.appendChild(grip);
   });
-  tableHeadEl.appendChild(tr);
+  headEl.appendChild(tr);
 
-  tableBodyEl.innerHTML = '';
-  renderRows.forEach(row => {
+  bodyEl.innerHTML = '';
+  rows.forEach(row => {
     const tr = document.createElement('tr');
-    row.forEach((cell, i) => {
+    row.forEach(cell => {
       const td = document.createElement('td');
-      if (dual && i === fields.length) td.className = 'dual-sep';
       const span = document.createElement('span');
       const text = String(cell ?? '');
       span.className = 'cell-text';
@@ -593,22 +610,19 @@ function renderDataTable(fields, filteredRows) {
       td.appendChild(span);
       tr.appendChild(td);
     });
-    tableBodyEl.appendChild(tr);
+    bodyEl.appendChild(tr);
   });
-
-  markClampedCells(tableBodyEl, 'td');
-  syncHscroll();
 }
 
 // 獨立水平捲軸：與表格捲動雙向同步
 function setupHscroll() {
-  tableWrapperEl.addEventListener('scroll', () => {
+  tablePane1El.addEventListener('scroll', () => {
     if (tableHscrollEl.style.display !== 'none') {
-      tableHscrollEl.scrollLeft = tableWrapperEl.scrollLeft;
+      tableHscrollEl.scrollLeft = tablePane1El.scrollLeft;
     }
   });
   tableHscrollEl.addEventListener('scroll', () => {
-    tableWrapperEl.scrollLeft = tableHscrollEl.scrollLeft;
+    tablePane1El.scrollLeft = tableHscrollEl.scrollLeft;
   });
   tabsEl.addEventListener('scroll', updateTabsOverflow);
   window.addEventListener('resize', () => {
@@ -622,8 +636,8 @@ function setupHscroll() {
 }
 
 function syncHscroll() {
-  const wrapper = tableWrapperEl;
-  if (wrapper.scrollWidth > wrapper.clientWidth + 1) {
+  const wrapper = tablePane1El;
+  if (!dualTableOn && wrapper.scrollWidth > wrapper.clientWidth + 1) {
     tableHscrollTrackEl.style.width = wrapper.scrollWidth + 'px';
     tableHscrollEl.style.display = 'block';
   } else {
@@ -652,12 +666,11 @@ function saveColWidths(map) {
 function clampColW(w) { return Math.max(COL_MIN, Math.min(COL_MAX, Math.round(w))); }
 
 // 建立 colgroup；優先套用使用者自訂欄寬，其次後端依內容計算的推薦欄寬
-// fitWidth（雙欄時）：欄寬總和超過容器就等比縮小，整張表一屏看完不橫捲
-function buildColgroup(fields, fitWidth) {
-  let cg = tableEl.querySelector('colgroup');
-  if (!cg) { cg = document.createElement('colgroup'); tableEl.insertBefore(cg, tableEl.firstChild); }
+// fitWidth（雙欄時為單張表寬度）：欄寬總和超過就等比縮小，一屏看完不橫捲
+function buildColgroup(table, fields, fitWidth) {
+  let cg = table.querySelector('colgroup');
+  if (!cg) { cg = document.createElement('colgroup'); table.insertBefore(cg, table.firstChild); }
   cg.innerHTML = '';
-  activeCols = [];
   const saved = loadColWidths();
   const rec = recommendedColWidths || {};
   const widths = {};
@@ -666,7 +679,7 @@ function buildColgroup(fields, fitWidth) {
     else if (rec[f]) widths[f] = clampColW(rec[f]);
   });
   if (fitWidth) {
-    const avail = tableWrapperEl.clientWidth || 0;
+    const avail = fitWidth;
     const total = fields.reduce((sum, f) => sum + (widths[f] || COL_MIN), 0);
     if (avail && total > avail) {
       // 窄欄（姓名等）維持原寬不截斷，縮減只由寬欄吸收
@@ -679,7 +692,7 @@ function buildColgroup(fields, fitWidth) {
     }
   }
   customColsOn = fields.some(f => widths[f]);
-  tableEl.classList.toggle('fixed-cols', customColsOn);
+  table.classList.toggle('fixed-cols', customColsOn);
   fields.forEach(f => {
     const col = document.createElement('col');
     if (widths[f]) col.style.width = widths[f] + 'px';
@@ -691,7 +704,7 @@ function buildColgroup(fields, fitWidth) {
 
 // 首次拖曳：把所有欄目前的實際寬度快照進 colgroup，切換 fixed 排版
 function enableFixedCols(fields) {
-  const ths = [...tableHeadEl.querySelectorAll('th')];
+  const ths = [...tableHeadEl.querySelectorAll('th'), ...tableHead2El.querySelectorAll('th')];
   const saved = loadColWidths();
   fields.forEach((f, i) => {
     if (!saved[f]) saved[f] = Math.round(ths[i].getBoundingClientRect().width);
@@ -699,6 +712,7 @@ function enableFixedCols(fields) {
   saveColWidths(saved);
   customColsOn = true;
   tableEl.classList.add('fixed-cols');
+  table2El.classList.add('fixed-cols');
   activeCols.forEach((col, i) => {
     if (!col.style.width && saved[fields[i]]) col.style.width = saved[fields[i]] + 'px';
   });
@@ -708,10 +722,15 @@ function enableFixedCols(fields) {
 // 表格寬度 = 各欄寬度總和，但至少填滿容器（欄位少時欄寬等比展開、標題對齊，
 // 不只佔左半邊）；總和超過容器時維持總和，靠橫向捲動看完整欄位
 function syncTableWidth() {
-  const total = activeCols.reduce((sum, col) => sum + (parseFloat(col.style.width) || 0), 0);
-  if (!total) { tableEl.style.width = ''; return; }
-  const avail = tableWrapperEl.clientWidth || 0;
-  tableEl.style.width = Math.max(total, avail) + 'px';
+  const perTable = dualTableOn ? currentFields.length / 2 : currentFields.length;
+  [[tableEl, tablePane1El, 0], [table2El, tablePane2El, perTable]].forEach(([table, pane, offset]) => {
+    if (table === table2El && !dualTableOn) { table.style.width = ''; return; }
+    const cols = activeCols.slice(offset, offset + perTable);
+    const total = cols.reduce((sum, col) => sum + (parseFloat(col.style.width) || 0), 0);
+    if (!total) { table.style.width = ''; return; }
+    const avail = pane.clientWidth || 0;
+    table.style.width = Math.max(total, avail) + 'px';
+  });
 }
 
 function startColResize(e, i) {
@@ -721,6 +740,7 @@ function startColResize(e, i) {
   if (!customColsOn) enableFixedCols(currentFields);
   resizeSession = { index: i, startX: e.clientX, startW: parseFloat(activeCols[i].style.width) };
   tableEl.classList.add('col-resizing');
+  table2El.classList.add('col-resizing');
   document.body.style.cursor = 'col-resize';
   document.body.style.userSelect = 'none';
   window.addEventListener('pointermove', onColResizeMove);
@@ -752,6 +772,7 @@ function endColResize() {
   if (resizeRaf) { cancelAnimationFrame(resizeRaf); resizeRaf = null; }
   resizeSession = null;
   tableEl.classList.remove('col-resizing');
+  table2El.classList.remove('col-resizing');
   document.body.style.cursor = '';
   document.body.style.userSelect = '';
   window.removeEventListener('pointermove', onColResizeMove);

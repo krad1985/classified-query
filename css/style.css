@@ -250,7 +250,8 @@ input::placeholder { color: var(--ink-faint); }
 .search-actions { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 
 /* --- 表格 --- */
-.table-wrapper {
+.table-wrapper { display: block; }
+.table-pane {
   overflow: auto;
   max-height: calc(100dvh - 230px);
   background: var(--surface);
@@ -258,6 +259,9 @@ input::placeholder { color: var(--ink-faint); }
   border-radius: var(--radius);
   box-shadow: var(--shadow-line);
 }
+/* 雙欄：兩張分開的表格，中間留間隔，不連在一起 */
+.table-wrapper.dual-tables { display: flex; gap: 1rem; align-items: flex-start; }
+.table-wrapper.dual-tables .table-pane { flex: 1 1 0; min-width: 0; }
 table {
   width: 100%;
   border-collapse: separate;
@@ -369,8 +373,6 @@ tbody td .cell-text {
 tbody td .cell-nowrap { white-space: nowrap; text-overflow: ellipsis; }
 tbody td.is-clamped { cursor: help; }
 tbody tr:last-child td { border-bottom: none; }
-/* 雙欄表格左右兩組之間的分隔線 */
-thead th.dual-sep, tbody td.dual-sep { border-left: var(--hairline); }
 tbody tr:hover td { background: #fafbfc; }
 .empty-state {
   padding: 3rem 1.5rem; text-align: center;
