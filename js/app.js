@@ -8,7 +8,7 @@ let activities = [];            // [{id, name}]
 let currentActivityId = null;
 let activityInfo = null;        // { name, categoryField, displayFields }
 let categories = [];            // [{name, count, locked}]
-let currentCategory = '';       // '' 表示全部（僅未鎖定）
+let currentCategory = null;     // null=尚未選擇分類（提示選擇）；''=全部（僅未鎖定）
 let currentData = { fields: [], rows: [] };
 let publicToken = null;
 
@@ -115,7 +115,7 @@ async function init() {
 
     if (currentActivityId) {
       const infoOk = await loadActivityInfo(currentActivityId);
-      currentCategory = (urlCat && categories.some(c => c.name === urlCat)) ? urlCat : '';
+      currentCategory = (urlCat && categories.some(c => c.name === urlCat)) ? urlCat : null;
       if (!infoOk) {
         renderTabs();
         renderCategoryTabs();
@@ -128,7 +128,7 @@ async function init() {
       } else {
         renderTabs();
         renderCategoryTabs();
-        renderTableEmpty('請點選上方分類開始翻閱');
+        renderTableEmpty('請先選擇上方分類，再翻閱名冊');
       }
     } else {
       renderTabs();
@@ -188,13 +188,14 @@ async function loadActivityInfo(actId) {
 // 切換活動
 async function switchActivity(actId) {
   currentActivityId = actId;
-  currentCategory = '';
+  currentCategory = null;
   sortState = { field: '', dir: 'asc', userTouched: false };
   searchInput.value = '';
   const ok = await loadActivityInfo(actId);
   renderTabs();
   if (!ok) { renderTableEmpty('此活動需輸入存取金鑰'); return; }
-  await switchCategory('');
+  renderCategoryTabs();
+  renderTableEmpty('請先選擇上方分類，再翻閱名冊');
 }
 
 // 切換分類
@@ -308,10 +309,10 @@ async function confirmActivityKey() {
     keyModal.close();
     activityInfo = res.activity;
     categories = res.categories || [];
-    currentCategory = '';
+    currentCategory = null;
     renderTabs();
     renderCategoryTabs();
-    renderTableEmpty('請點選上方分類開始翻閱');
+    renderTableEmpty('請先選擇上方分類，再翻閱名冊');
   } catch (err) {
     showHint(keyModalHint, err.message, true);
   } finally {
@@ -368,6 +369,13 @@ function copyCategoryLink() {
 }
 
 // 渲染分頁籤
+function updateTabsOverflow() {
+  const el = tabsEl;
+  const overflow = el.scrollWidth > el.clientWidth + 1 &&
+    el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  el.classList.toggle('has-overflow', overflow);
+}
+
 function renderTabs() {
   tabsEl.innerHTML = '';
   activities.forEach(act => {
@@ -381,6 +389,7 @@ function renderTabs() {
     btn.addEventListener('click', () => switchActivity(act.id));
     tabsEl.appendChild(btn);
   });
+  requestAnimationFrame(updateTabsOverflow);
 }
 
 // 分類籤內容：名稱＋灰色人數（等寬數字）
@@ -413,10 +422,17 @@ function renderCategoryTabs() {
   categoryBarEl.style.display = activityInfo ? 'flex' : 'none';
   if (!activityInfo) return;
   categoryLabelEl.textContent = activityInfo.categoryField || '分類';
+  // 分類多時桌面也改下拉，避免 chip 牆佔半屏（門檻用數量，不綁特定資料）
+  categoryBarEl.classList.toggle('many-cats', categories.length > 8);
   categoryTabsEl.innerHTML = '';
 
   // 手機版下拉選單（與分類籤同一份資料，CSS 決定顯示哪個）
   categorySelectEl.innerHTML = '';
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '__none';
+  noneOpt.textContent = '請選擇分類';
+  noneOpt.disabled = true;
+  categorySelectEl.appendChild(noneOpt);
   const allOpt = document.createElement('option');
   allOpt.value = '';
   allOpt.textContent = '全部';
@@ -427,12 +443,12 @@ function renderCategoryTabs() {
     opt.textContent = `${c.name} (${c.count})` + (c.locked && !unlockedCats.has(c.name) ? '・需密碼' : '');
     categorySelectEl.appendChild(opt);
   });
-  categorySelectEl.value = currentCategory || '';
+  categorySelectEl.value = currentCategory === null ? '__none' : currentCategory;
 
   // 「全部」籤（不受分類搜尋影響）
   const allBtn = document.createElement('button');
   allBtn.type = 'button';
-  allBtn.className = 'category-tab' + (!currentCategory ? ' active' : '');
+  allBtn.className = 'category-tab' + (currentCategory === '' ? ' active' : '');
   allBtn.textContent = '全部';
   allBtn.dataset.cat = '';
   allBtn.addEventListener('click', () => switchCategory(''));
@@ -489,8 +505,18 @@ function renderTable() {
   emptyStateEl.style.display = 'none';
   resultCountEl.textContent = `共 ${filteredRows.length} 筆`;
 
+  // 已選單一分類時，分類欄每列都是同一個值，畫面上隱藏省寬度；
+  // 看「全部」時保留。匯出／列印用 currentData 完整欄位，不受影響。
+  let viewFields = fields;
+  let viewRows = filteredRows;
+  const catIdx = currentCategory && activityInfo ? fields.indexOf(activityInfo.categoryField) : -1;
+  if (catIdx >= 0 && fields.length > 1) {
+    viewFields = fields.filter((_, i) => i !== catIdx);
+    viewRows = filteredRows.map(row => row.filter((_, i) => i !== catIdx));
+  }
+
   // 一律表格呈現：有標題列、欄位對齊，欄位少時也一樣
-  renderDataTable(fields, filteredRows);
+  renderDataTable(viewFields, viewRows);
 }
 
 // 雙欄表格狀態（欄位少且螢幕夠寬時，名單分左右兩組並排）
@@ -584,7 +610,9 @@ function setupHscroll() {
   tableHscrollEl.addEventListener('scroll', () => {
     tableWrapperEl.scrollLeft = tableHscrollEl.scrollLeft;
   });
+  tabsEl.addEventListener('scroll', updateTabsOverflow);
   window.addEventListener('resize', () => {
+    updateTabsOverflow();
     syncTableWidth(); syncHscroll();
     // 跨過雙欄寬度門檻時重繪（單欄 <-> 雙欄）
     const shouldDual = currentData.fields.length > 0 && currentData.fields.length < 5 &&

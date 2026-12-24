@@ -93,6 +93,7 @@ function init() {
   btnTestConnection.addEventListener('click', handleTestConnection);
   actCategoryField.addEventListener('change', handleCategoryFieldChange);
   btnSaveActivity.addEventListener('click', handleSaveActivity);
+  document.getElementById('btnDeleteActivity')?.addEventListener('click', () => { if (editingActivityId) handleDelete(editingActivityId); });
   btnAddCatGroup.addEventListener('click', addCategoryGroup);
 
   btnChangePwd.addEventListener('click', handleChangePassword);
@@ -305,7 +306,7 @@ function renderActivityList() {
       <div class="activity-item-info">
         <span class="activity-item-name">${escapeHtml(act.name)} ${unitTag} ${keyTag} ${hiddenTag}</span>
         <span class="activity-item-meta">
-          分類欄位: ${escapeHtml(act.categoryField || '（無）')} · 顯示欄位: ${(act.displayFields || []).join(', ') || '（無）'} · 鎖定分類: ${lockedCount} 個
+          分類欄位: ${escapeHtml(act.categoryField || '（無）')} · 顯示欄位 ${(act.displayFields || []).length} 個 · 鎖定分類 ${lockedCount} 個
         </span>
       </div>
       <div class="activity-item-actions">
@@ -313,7 +314,6 @@ function renderActivityList() {
         <button class="btn btn-secondary btn-sm" data-copylink="${act.id}">複製連結</button>
         <button class="btn btn-secondary btn-sm" data-edit="${act.id}">編輯</button>
         <button class="btn btn-secondary btn-sm" data-toggle-hidden="${act.id}">${act.hidden ? '顯示' : '隱藏'}</button>
-        <button class="btn btn-danger btn-sm" data-delete="${act.id}">刪除</button>
       </div>
     </li>
   `;
@@ -321,9 +321,6 @@ function renderActivityList() {
 
   activityListEl.querySelectorAll('[data-edit]').forEach(btn =>
     btn.addEventListener('click', () => openModal(btn.dataset.edit))
-  );
-  activityListEl.querySelectorAll('[data-delete]').forEach(btn =>
-    btn.addEventListener('click', () => handleDelete(btn.dataset.delete))
   );
   activityListEl.querySelectorAll('[data-copylink]').forEach(btn =>
     btn.addEventListener('click', () => copyActivityLink(btn.dataset.copylink))
@@ -386,6 +383,8 @@ async function copyActivityLink(actId) {
 function openModal(actId = null) {
   editingActivityId = actId;
   modalTitle.textContent = actId ? '編輯活動' : '新增活動';
+  const delBtn = document.getElementById('btnDeleteActivity');
+  if (delBtn) delBtn.style.display = actId ? 'inline-flex' : 'none';
   resetModalForm();
   if (actId) {
     const act = activities.find(a => a.id === actId);
@@ -816,12 +815,14 @@ async function handleToggleHidden(id) {
   }
 }
 
-// 刪除活動
+// 刪除活動（在編輯表單底部，不與列表的隱藏鈕並排，避免誤觸）
 async function handleDelete(id) {
-  if (!confirm('確定要刪除這個活動嗎？此操作無法復原。')) return;
+  const act = activities.find(a => a.id === id);
+  if (!confirm(`確定要刪除「${act ? act.name : '這個活動'}」嗎？此操作無法復原。過期場次建議用「隱藏」保留設定。`)) return;
   try {
     const res = await api('deleteActivity', { ...authParams(), id });
     if (!res.ok) throw new Error(res.error);
+    closeModal();
     await loadActivities();
   } catch (err) {
     alert('刪除失敗：' + err.message);

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=30">
+  <link rel="stylesheet" href="css/style.css?v=31">
 </head>
 <body>
   <header class="site-header">
@@ -61,9 +61,8 @@
 
       <!-- 單位管理（僅總管理員）-->
       <div class="card" id="unitAdminCard" style="display:none; margin-top:1.5rem;">
-        <div class="card-header">
-          <h2>單位管理</h2>
-        </div>
+        <details class="unit-details">
+          <summary>單位管理</summary>
         <div class="form-row">
           <div class="form-group">
             <label for="newUnitName">單位名稱</label>
@@ -79,6 +78,7 @@
         </div>
         <ul class="activity-list" id="unitList"></ul>
         <p class="hint" id="unitHint"></p>
+        </details>
       </div>
 
       <!-- 新增/編輯活動 Modal -->
@@ -94,28 +94,16 @@
               <label for="actName">活動名稱 <span class="required">*</span></label>
               <input type="text" id="actName" placeholder="例如：2026 秋季報名" required>
             </div>
-            <div class="form-group" id="actUnitGroup" style="display:none;">
-              <label for="actUnit">所屬單位</label>
-              <select id="actUnit">
-                <option value="">（公開，所有訪客可見）</option>
-              </select>
-              <p class="hint">選擇後僅該單位（含單位 Token 的網址）可看到此活動。</p>
-            </div>
-            <div class="form-group">
-              <label for="actAccessKey">存取金鑰（選填）</label>
-              <input type="text" id="actAccessKey" placeholder="留空＝公開（僅顯示隔離）；填寫＝需金鑰才能開啟">
-              <p class="hint">留空：訪客開啟名冊即可查看，但受保護的分類仍需輸入分類密碼。填寫：訪客開啟此活動需先輸入存取金鑰。</p>
-            </div>
             <div class="form-group">
               <label for="actSheetUrl">Google Sheets 網址 <span class="required">*</span></label>
               <input type="url" id="actSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/.../edit" required>
-              <button type="button" class="btn btn-secondary" id="btnTestConnection">測試連線並取得欄位</button>
-              <p class="hint" id="connectionHint"></p>
             </div>
             <div class="form-group">
               <label for="actSheetName">工作表名稱（選填，留空取第一個）</label>
               <input type="text" id="actSheetName" placeholder="表單回應 1">
               <p class="hint">資料不在第一個工作表時填這裡，測試連線與分類值都會讀這張表；改了名稱請重新測試連線。</p>
+              <button type="button" class="btn btn-secondary" id="btnTestConnection">測試連線並取得欄位</button>
+              <p class="hint" id="connectionHint"></p>
             </div>
             <div class="form-group">
               <label for="actCategoryField">分類欄位 <span class="required">*</span></label>
@@ -171,8 +159,21 @@
               <div id="catGroupMembers" class="cat-group-members"></div>
               <p class="hint" id="catGroupHint"></p>
             </fieldset>
+            <div class="form-group" id="actUnitGroup" style="display:none;">
+              <label for="actUnit">所屬單位</label>
+              <select id="actUnit">
+                <option value="">（公開，所有訪客可見）</option>
+              </select>
+              <p class="hint">選擇後僅該單位（含單位 Token 的網址）可看到此活動。</p>
+            </div>
+            <div class="form-group">
+              <label for="actAccessKey">存取金鑰（選填）</label>
+              <input type="text" id="actAccessKey" placeholder="留空＝公開（僅顯示隔離）；填寫＝需金鑰才能開啟">
+              <p class="hint">留空：訪客開啟名冊即可查看，但受保護的分類仍需輸入分類密碼。填寫：訪客開啟此活動需先輸入存取金鑰。</p>
+            </div>
           </div>
           <footer class="modal-footer">
+            <button type="button" class="btn btn-danger btn-delete-activity" id="btnDeleteActivity" style="display:none;">刪除活動</button>
             <button type="button" class="btn btn-secondary" value="cancel">取消</button>
             <button type="submit" class="btn btn-primary" id="btnSaveActivity">儲存</button>
           </footer>
@@ -202,6 +203,6 @@
   </main>
 
   <script src="js/config.js?v=26"></script>
-  <script src="js/admin.js?v=27"></script>
+  <script src="js/admin.js?v=28"></script>
 </body>
 </html>
