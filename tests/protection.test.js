@@ -18,8 +18,8 @@ const sandbox = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => gasProps[k] || null }) },
 };
 vm.createContext(sandbox);
-vm.runInContext(code + '\n;globalThis.__exports = { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, UNCLASSIFIED };', sandbox);
-const { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion } = sandbox.__exports;
+vm.runInContext(code + '\n;globalThis.__exports = { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues, UNCLASSIFIED };', sandbox);
+const { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues } = sandbox.__exports;
 
 /* ===== act 連結免 unitToken（比照 volunteer-query） ===== */
 
@@ -185,4 +185,21 @@ test('shareUrl 把秘密放 fragment、一般參數放 query', () => {
   assert.ok(!beforeHash.includes('unitToken'));
   assert.strictEqual(new URLSearchParams(hash).get('unitToken'), 't 1');
   assert.strictEqual(new URLSearchParams(beforeHash.split('?')[1]).get('cat'), '嘉義教室');
+});
+
+/* ===== 同名表頭合併（姓名欄被空欄覆蓋的修正） ===== */
+
+test('同名表頭：後面的空欄不覆蓋前面的資料', () => {
+  const obj = mergeRowValues(['姓名', '母班', '姓名'], ['王小明', '嘉23宗001', '']);
+  assert.strictEqual(obj['姓名'], '王小明');
+});
+
+test('同名表頭：前面空、後面有值時取後面', () => {
+  const obj = mergeRowValues(['姓名', '母班', '姓名'], ['', '嘉23宗001', '王小明']);
+  assert.strictEqual(obj['姓名'], '王小明');
+});
+
+test('同名表頭：兩欄都有值時取第一個', () => {
+  const obj = mergeRowValues(['姓名', '姓名'], ['王小明', '陳小華']);
+  assert.strictEqual(obj['姓名'], '王小明');
 });

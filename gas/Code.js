@@ -472,7 +472,9 @@ function handleTestConnection(params) {
     // 欄位名 trim 後回傳，與讀資料時的 headers 一致，選的欄位才對得上
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
       .map(h => String(h).trim()).filter(h => h);
-    return { ok: true, fields: headers, sheetName: sheet.getName() };
+    // 同名表頭只列一次（讀資料時會合併同名欄，第一個有值者為準）
+    const fields = headers.filter((h, i) => headers.indexOf(h) === i);
+    return { ok: true, fields, sheetName: sheet.getName() };
   } catch (err) {
     const msg = err.toString();
     if (msg.includes('permission') || msg.includes('權限') || msg.includes('找不到')) {
@@ -506,10 +508,18 @@ function handleGetCategoryValues(params) {
     if (lastRow < 2) return { ok: true, values: [] };
 
     const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
-    const idx = headers.indexOf(String(field).trim());
-    if (idx < 0) return { ok: true, values: [] };
+    const target = String(field).trim();
+    const cols = headers.map((h, i) => h === target ? i : -1).filter(i => i >= 0);
+    if (!cols.length) return { ok: true, values: [] };
 
-    const data = sheet.getRange(2, idx + 1, lastRow - 1, 1).getValues().flat();
+    // 同名欄位合併取值（與讀資料的 mergeRowValues 一致）
+    const all = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    const data = all.map(row => {
+      for (const i of cols) {
+        if (String(row[i] ?? '').trim() !== '') return row[i];
+      }
+      return '';
+    });
     const set = {};
     data.forEach(v => {
       const s = String(v).trim();
@@ -1002,6 +1012,25 @@ function setDefaultAdminPassword() {
 }
 
 /**
+ * 把一列資料依表頭組成物件。同名表頭（試算表常見兩個「姓名」欄，
+ * 一欄有資料、一欄是空的範本欄）以第一個有值者為準，
+ * 不要讓後面的空欄把前面的資料蓋掉，導致姓名整欄空白。
+ */
+function mergeRowValues(headers, row) {
+  const obj = {};
+  headers.forEach((h, i) => {
+    if (!h) return;
+    const v = row[i];
+    const cur = obj[h];
+    const curEmpty = cur === undefined || cur === null || String(cur).trim() === '';
+    const vEmpty = v === null || v === undefined || String(v).trim() === '';
+    if (curEmpty && !vEmpty) obj[h] = v;
+    else if (cur === undefined) obj[h] = v;
+  });
+  return obj;
+}
+
+/**
  * 讀取試算表，回傳 headers 與 rawRows（所有列、原始欄位）
  */
 function readSpreadsheetData(activity) {
@@ -1024,11 +1053,7 @@ function readSpreadsheetData(activity) {
 
     const rawRows = data
       .filter(row => row.some(cell => String(cell).trim() !== '')) // 略過全空白列
-      .map(row => {
-        const obj = {};
-        headers.forEach((h, i) => { obj[h] = row[i]; });
-        return obj;
-      });
+      .map(row => mergeRowValues(headers, row));
 
     return { ok: true, headers, rawRows };
   } catch (err) {

@@ -365,7 +365,7 @@ tbody td .cell-text {
 }
 /* 內容 15 字內：維持單行不換行 */
 tbody td .cell-nowrap { white-space: nowrap; text-overflow: ellipsis; }
-tbody td.is-clamped, .name-card-item dd.is-clamped { cursor: help; }
+tbody td.is-clamped { cursor: help; }
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:nth-child(even) td { background: rgba(239,232,216,.35); }
 tbody tr:hover td { background: var(--cinnabar-wash); }
@@ -393,68 +393,47 @@ tbody tr:hover td { background: var(--cinnabar-wash); }
 .table-hscroll::-webkit-scrollbar-thumb:hover { background: var(--cinnabar); }
 .table-hscroll-track { height: 1px; }
 
-/* --- 名單卡片（欄位 <5 時雙欄呈現） --- */
-.card-list {
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: 1rem;
+/* --- 多欄名單清單（欄位 <5 時使用：一列一人，桌機自動排成多欄） --- */
+.roster-list {
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  column-gap: 2.5rem;
+  align-content: start;
 }
-.card-sort-row {
+.roster-sort-row {
   grid-column: 1 / -1;
   display: flex; align-items: center; gap: .45rem; flex-wrap: wrap;
-  padding: .5rem .75rem;
+  padding: .5rem .75rem; margin-bottom: .35rem;
   background: var(--surface); border: var(--hairline); border-radius: var(--radius);
 }
-.card-sort-label { font-size: .82rem; color: var(--ink-soft); font-weight: 500; }
-.card-sort-pill {
+.roster-sort-label { font-size: .82rem; color: var(--ink-soft); font-weight: 500; }
+.roster-sort-pill {
   padding: .3rem .7rem; font-size: .8rem; font-weight: 500; color: var(--ink-soft);
   background: transparent; border: 1px solid var(--line); border-radius: 999px;
   cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
   transition: all .15s;
 }
-.card-sort-pill:hover { border-color: var(--cinnabar); color: var(--cinnabar); background: var(--cinnabar-wash); }
-.card-sort-pill.active { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.name-card {
-  background: var(--surface);
-  border: var(--hairline);
-  border-radius: var(--radius);
-  padding: .95rem 1.1rem;
-  box-shadow: var(--shadow-line);
+.roster-sort-pill:hover { border-color: var(--cinnabar); color: var(--cinnabar); background: var(--cinnabar-wash); }
+.roster-sort-pill.active { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.roster-item {
+  display: flex; align-items: baseline; gap: .7rem;
+  padding: .5rem .15rem;
+  border-bottom: var(--hairline);
   break-inside: avoid;
 }
-.name-card-title {
-  margin: 0 0 .55rem;
+.roster-name {
+  flex: 0 0 auto; min-width: 4.2em;
   font-family: var(--font-serif);
-  font-size: 1.05rem; font-weight: 700;
-  color: var(--ink);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: .4rem;
-  letter-spacing: .05em;
+  font-size: 1rem; font-weight: 700; color: var(--ink);
+  letter-spacing: .04em;
 }
-.name-card-item {
-  display: flex; gap: .6rem; margin: 0;
-  padding: .3rem 0;
-  font-size: .88rem;
-}
-.name-card-item + .name-card-item { border-top: 1px dashed var(--line); }
-.name-card-item dt {
-  flex: 0 0 30%; color: var(--ink-soft);
-  font-weight: 500; font-size: .8rem;
+.roster-meta {
+  flex: 1; min-width: 0;
+  font-size: .85rem; color: var(--ink-soft); line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.name-card-item dd {
-  flex: 1; margin: 0; color: var(--ink);
-  overflow-wrap: anywhere; white-space: pre-wrap;
-}
-/* 卡片資料值：自動換行，最多 4 行，超出以氣泡提示 */
-.name-card-item dd .card-dd-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
-}
 @media (max-width: 640px) {
-  .card-list { grid-template-columns: 1fr; }
+  .roster-list { grid-template-columns: 1fr; }
+  .roster-name { min-width: 3.6em; }
 }
 
 /* 儲存格氣泡提示：hover 淡入；點擊釘選後可互動 */

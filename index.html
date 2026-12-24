@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=24">
+  <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
   <header class="site-header">
@@ -90,7 +90,7 @@
       <span class="result-count" id="resultCount"></span>
       <div class="search-actions">
         <div class="view-toggle" id="viewToggle" role="group" aria-label="檢視模式切換">
-          <button type="button" id="btnViewCard" class="view-toggle-btn" aria-pressed="true">卡片</button>
+          <button type="button" id="btnViewList" class="view-toggle-btn" aria-pressed="true">清單</button>
           <button type="button" id="btnViewTable" class="view-toggle-btn" aria-pressed="false">表格</button>
         </div>
         <button class="btn btn-secondary btn-sm" id="btnPrintRoster" style="display:none;" title="開啟列印視窗（可另存為 PDF）">列印名冊</button>
@@ -109,8 +109,8 @@
     <div class="table-hscroll" id="tableHscroll" style="display:none;" aria-hidden="true">
       <div class="table-hscroll-track" id="tableHscrollTrack"></div>
     </div>
-    <!-- 名單卡片區（欄位少於 5 時使用） -->
-    <section class="card-list" id="cardList" style="display:none;" aria-live="polite"></section>
+    <!-- 多欄名單清單（欄位少於 5 時使用） -->
+    <section class="roster-list" id="rosterList" style="display:none;" aria-live="polite"></section>
     <p class="empty-state" id="emptyState" style="display:none;">此分類暫無資料。</p>
 
     <!-- 頁尾 -->
@@ -120,6 +120,6 @@
   </main>
 
 <script src="js/config.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="js/app.js?v=27"></script>
 </body>
 </html>
