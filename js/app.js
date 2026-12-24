@@ -382,6 +382,31 @@ function renderTabs() {
   });
 }
 
+// 分類籤內容：名稱＋灰色人數（等寬數字）
+function categoryTabLabel(c) {
+  const frag = document.createDocumentFragment();
+  frag.appendChild(document.createTextNode(c.name));
+  const count = document.createElement('span');
+  count.className = 'cat-count';
+  count.textContent = c.count;
+  frag.appendChild(count);
+  return frag;
+}
+
+// 鎖定圖示：線條 SVG，跟 accent 同色（不用 emoji）
+function lockBadge(unlocked) {
+  const lock = document.createElement('span');
+  lock.className = 'lock-badge';
+  lock.title = unlocked ? '已解鎖' : '需密碼';
+  lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
+    + '<rect x="5" y="11" width="14" height="9" rx="2"/>'
+    + (unlocked
+      ? '<path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>'
+      : '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>')
+    + '</svg>';
+  return lock;
+}
+
 // 渲染分類籤
 function renderCategoryTabs() {
   categoryBarEl.style.display = activityInfo ? 'flex' : 'none';
@@ -406,15 +431,11 @@ function renderCategoryTabs() {
       btn.type = 'button';
       btn.className = 'category-tab' + (c.name === currentCategory ? ' active' : '');
       btn.dataset.cat = c.name;
-      btn.textContent = `${c.name} (${c.count})`;
+      btn.appendChild(categoryTabLabel(c));
       if (c.isGroup) btn.title = `由 ${c.members.length} 個分類合併顯示`;
       if (c.locked) {
         btn.classList.add('locked');
-        const lock = document.createElement('span');
-        lock.className = 'lock-badge';
-        lock.textContent = unlockedCats.has(c.name) ? '🔓' : '🔒';
-        lock.title = unlockedCats.has(c.name) ? '已解鎖' : '需密碼';
-        btn.appendChild(lock);
+        btn.appendChild(lockBadge(unlockedCats.has(c.name)));
       }
       btn.addEventListener('click', () => switchCategory(c.name));
       categoryTabsEl.appendChild(btn);
@@ -428,13 +449,10 @@ function renderCategoryTabs() {
       btn.type = 'button';
       btn.className = 'category-tab active';
       btn.dataset.cat = cur.name;
-      btn.textContent = `${cur.name} (${cur.count})`;
+      btn.appendChild(categoryTabLabel(cur));
       if (cur.locked) {
         btn.classList.add('locked');
-        const lock = document.createElement('span');
-        lock.className = 'lock-badge';
-        lock.textContent = unlockedCats.has(cur.name) ? '🔓' : '🔒';
-        btn.appendChild(lock);
+        btn.appendChild(lockBadge(unlockedCats.has(cur.name)));
       }
       btn.addEventListener('click', () => switchCategory(cur.name));
       categoryTabsEl.appendChild(btn);
@@ -608,8 +626,13 @@ function buildColgroup(fields, fitWidth) {
     const avail = tableWrapperEl.clientWidth || 0;
     const total = fields.reduce((sum, f) => sum + (widths[f] || COL_MIN), 0);
     if (avail && total > avail) {
-      const scale = avail / total;
-      fields.forEach(f => { if (widths[f]) widths[f] = Math.max(64, Math.floor(widths[f] * scale)); });
+      // 窄欄（姓名等）維持原寬不截斷，縮減只由寬欄吸收
+      const fixed = fields.reduce((sum, f) => sum + ((widths[f] || COL_MIN) <= 110 ? (widths[f] || COL_MIN) : 0), 0);
+      const flexible = total - fixed;
+      const scale = flexible > 0 ? Math.max(0, (avail - fixed) / flexible) : 1;
+      fields.forEach(f => {
+        if (widths[f] && widths[f] > 110) widths[f] = Math.max(96, Math.floor(widths[f] * scale));
+      });
     }
   }
   customColsOn = fields.some(f => widths[f]);
