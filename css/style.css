@@ -253,7 +253,7 @@ input::placeholder { color: var(--ink-faint); }
 .table-wrapper { display: block; }
 .table-pane {
   overflow: auto;
-  max-height: calc(100dvh - 230px);
+  max-height: calc(100dvh - 130px);
   background: var(--surface);
   border: var(--hairline);
   border-radius: var(--radius);
