@@ -106,7 +106,7 @@ function handleListActivities(params) {
   const actOnly = () => {
     if (!params.act) return null;
     const act = getActivityById(params.act);
-    if (!act || !act.unit || act.hidden) return null;
+    if (!act || !act.unit) return null; // 已隱藏活動帶 act 連結仍可開（只從列表隱藏）
     if (unitId && act.unit !== unitId) return null;
     const unit = getUnitById(act.unit);
     if (!unit) return null;
@@ -148,10 +148,6 @@ function handleListActivities(params) {
  * 回傳 { ok, error, code, activity } 或拋出
  */
 function authorizeActivity(params, activity) {
-  // 已隱藏（過期場次）：舊連結也不能開，後台恢復顯示後才行
-  if (activity.hidden) {
-    return { ok: false, code: 'HIDDEN', error: '此活動已隱藏' };
-  }
   const index = getConfigIndex();
   const token = params.token || '';
   const key = params.key || '';

@@ -799,11 +799,11 @@ async function handleSaveActivity() {
   }
 }
 
-// 隱藏／顯示活動：過期場次隱藏後查詢頁列表看不到，舊連結也不能開；設定保留，可隨時恢復
+// 隱藏／顯示活動：過期場次隱藏後只從查詢頁列表消失，舊連結仍可開；設定保留，可隨時恢復
 async function handleToggleHidden(id) {
   const act = activities.find(a => a.id === id);
   if (!act) return;
-  if (!act.hidden && !confirm(`確定要隱藏「${act.name}」嗎？隱藏後查詢頁看不到，舊連結也不能開；之後可隨時恢復顯示。`)) return;
+  if (!act.hidden && !confirm(`確定要隱藏「${act.name}」嗎？隱藏後查詢頁列表看不到它，但舊連結仍可開啟；之後可隨時恢復顯示。`)) return;
   try {
     const res = await api('saveActivity', {
       ...authParams(),

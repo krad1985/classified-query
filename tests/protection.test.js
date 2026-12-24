@@ -60,7 +60,7 @@ test('一般活動列表不含單位活動', () => {
   assert.deepStrictEqual(Array.from(r.activities, a => a.id), ['a2']);
 });
 
-/* ===== 隱藏活動（過期場次）：列表不出現、舊連結也不能開 ===== */
+/* ===== 隱藏活動（過期場次）：列表不出現、舊連結仍可開 ===== */
 
 test('公開列表不含已隱藏活動', () => {
   const r = handleListActivities({});
@@ -72,15 +72,15 @@ test('單位列表不含已隱藏活動', () => {
   assert.deepStrictEqual(Array.from(r.activities, a => a.id), ['a1']);
 });
 
-test('已隱藏活動的 act 連結不放行', () => {
+test('已隱藏活動的 act 連結仍可開（只從列表隱藏）', () => {
   const r = handleListActivities({ act: 'a3', unit: 'u1' });
-  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(Array.from(r.activities, a => a.id), ['a3']);
 });
 
-test('authorizeActivity 擋下已隱藏活動（舊連結帶正確 token 也不能開）', () => {
+test('authorizeActivity 放行已隱藏活動（舊連結帶正確 token 可開）', () => {
   const r = authorizeActivity({ token: 'unit-tok' }, { id: 'a3', unit: 'u1', hidden: true });
-  assert.strictEqual(r.ok, false);
-  assert.strictEqual(r.code, 'HIDDEN');
+  assert.strictEqual(r.ok, true);
 });
 
 /* ===== 分類 trim 與未分類 ===== */
