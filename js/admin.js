@@ -299,10 +299,11 @@ function renderActivityList() {
     const keyTag = act.accessKey
       ? '<span class="tag">金鑰保護</span>'
       : '';
+    const hiddenTag = act.hidden ? '<span class="tag tag-hidden">已隱藏</span>' : '';
     return `
-    <li class="activity-item">
+    <li class="activity-item${act.hidden ? ' is-hidden' : ''}">
       <div class="activity-item-info">
-        <span class="activity-item-name">${escapeHtml(act.name)} ${unitTag} ${keyTag}</span>
+        <span class="activity-item-name">${escapeHtml(act.name)} ${unitTag} ${keyTag} ${hiddenTag}</span>
         <span class="activity-item-meta">
           分類欄位: ${escapeHtml(act.categoryField || '（無）')} · 顯示欄位: ${(act.displayFields || []).join(', ') || '（無）'} · 鎖定分類: ${lockedCount} 個
         </span>
@@ -311,6 +312,7 @@ function renderActivityList() {
         <button class="btn btn-secondary btn-sm" data-view="${act.id}">檢視</button>
         <button class="btn btn-secondary btn-sm" data-copylink="${act.id}">複製連結</button>
         <button class="btn btn-secondary btn-sm" data-edit="${act.id}">編輯</button>
+        <button class="btn btn-secondary btn-sm" data-toggle-hidden="${act.id}">${act.hidden ? '顯示' : '隱藏'}</button>
         <button class="btn btn-danger btn-sm" data-delete="${act.id}">刪除</button>
       </div>
     </li>
@@ -328,6 +330,9 @@ function renderActivityList() {
   );
   activityListEl.querySelectorAll('[data-view]').forEach(btn =>
     btn.addEventListener('click', () => viewActivity(btn.dataset.view))
+  );
+  activityListEl.querySelectorAll('[data-toggle-hidden]').forEach(btn =>
+    btn.addEventListener('click', () => handleToggleHidden(btn.dataset.toggleHidden))
   );
 }
 
@@ -791,6 +796,23 @@ async function handleSaveActivity() {
     alert('儲存失敗：' + err.message);
   } finally {
     btnSaveActivity.disabled = false; btnSaveActivity.textContent = '儲存';
+  }
+}
+
+// 隱藏／顯示活動：過期場次隱藏後查詢頁列表看不到，舊連結也不能開；設定保留，可隨時恢復
+async function handleToggleHidden(id) {
+  const act = activities.find(a => a.id === id);
+  if (!act) return;
+  if (!act.hidden && !confirm(`確定要隱藏「${act.name}」嗎？隱藏後查詢頁看不到，舊連結也不能開；之後可隨時恢復顯示。`)) return;
+  try {
+    const res = await api('saveActivity', {
+      ...authParams(),
+      data: JSON.stringify({ ...act, hidden: !act.hidden })
+    });
+    if (!res.ok) throw new Error(res.error);
+    await loadActivities();
+  } catch (err) {
+    alert('操作失敗：' + err.message);
   }
 }
 

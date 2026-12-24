@@ -106,7 +106,7 @@ function handleListActivities(params) {
   const actOnly = () => {
     if (!params.act) return null;
     const act = getActivityById(params.act);
-    if (!act || !act.unit) return null;
+    if (!act || !act.unit || act.hidden) return null;
     if (unitId && act.unit !== unitId) return null;
     const unit = getUnitById(act.unit);
     if (!unit) return null;
@@ -119,7 +119,7 @@ function handleListActivities(params) {
     // 公開活動
     const activities = index.activityIds
       .map(id => getActivityById(id))
-      .filter(a => a && !a.unit)
+      .filter(a => a && !a.unit && !a.hidden)
       .map(a => ({ id: a.id, name: a.name }));
     return { ok: true, activities, publicToken: index.publicToken || '' };
   }
@@ -133,7 +133,7 @@ function handleListActivities(params) {
   }
   const activities = index.activityIds
     .map(id => getActivityById(id))
-    .filter(a => a && a.unit === unitId)
+    .filter(a => a && a.unit === unitId && !a.hidden)
     .map(a => ({ id: a.id, name: a.name }));
   return { ok: true, activities, publicToken: unit.token || '' };
 }
@@ -148,6 +148,10 @@ function handleListActivities(params) {
  * 回傳 { ok, error, code, activity } 或拋出
  */
 function authorizeActivity(params, activity) {
+  // 已隱藏（過期場次）：舊連結也不能開，後台恢復顯示後才行
+  if (activity.hidden) {
+    return { ok: false, code: 'HIDDEN', error: '此活動已隱藏' };
+  }
   const index = getConfigIndex();
   const token = params.token || '';
   const key = params.key || '';
@@ -748,6 +752,10 @@ function nextCacheVersion(existing) {
  * 不再有「生成立即生效、解除等儲存」的不一致，也減少寫入次數。
  */
 function persistActivity(activityData, existing) {
+  // 隱藏狀態：編輯表單沒帶 hidden 時保留原狀態，避免編輯一次就被取消隱藏
+  activityData.hidden = activityData.hidden === undefined
+    ? !!(existing && existing.hidden)
+    : !!activityData.hidden;
   activityData.protectedCategories = normalizeProtectedSet(activityData);
   sanitizeCategoryGroups(activityData);
   activityData.cacheVersion = nextCacheVersion(existing);

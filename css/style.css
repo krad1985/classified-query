@@ -417,6 +417,9 @@ tbody tr:hover td { background: #fafbfc; }
   border-radius: 6px; vertical-align: middle;
 }
 .tag-ghost { color: var(--ink-soft); background: transparent; border-color: var(--line); }
+.tag-hidden { color: var(--ink-soft); background: var(--paper-deep); border-color: var(--line-strong); }
+.activity-item.is-hidden .activity-item-name,
+.activity-item.is-hidden .activity-item-meta { color: var(--ink-faint); }
 .activity-item {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: .8rem 1rem;

@@ -9,17 +9,19 @@ const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.js'), 'utf8');
 
 const gasProps = {
-  ACTIVITIES_INDEX: JSON.stringify({ publicToken: 'pub-tok', units: ['u1'], activityIds: ['a1', 'a2'] }),
+  ACTIVITIES_INDEX: JSON.stringify({ publicToken: 'pub-tok', units: ['u1'], activityIds: ['a1', 'a2', 'a3', 'a4'] }),
   ACT_a1: JSON.stringify({ id: 'a1', name: '單位活動', unit: 'u1' }),
   ACT_a2: JSON.stringify({ id: 'a2', name: '一般活動' }),
+  ACT_a3: JSON.stringify({ id: 'a3', name: '已隱藏單位活動', unit: 'u1', hidden: true }),
+  ACT_a4: JSON.stringify({ id: 'a4', name: '已隱藏公開活動', hidden: true }),
   UNIT_u1: JSON.stringify({ id: 'u1', name: '嘉義分苑', token: 'unit-tok' }),
 };
 const sandbox = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => gasProps[k] || null }) },
 };
 vm.createContext(sandbox);
-vm.runInContext(code + '\n;globalThis.__exports = { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues, UNCLASSIFIED };', sandbox);
-const { handleListActivities, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues } = sandbox.__exports;
+vm.runInContext(code + '\n;globalThis.__exports = { handleListActivities, authorizeActivity, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues, UNCLASSIFIED };', sandbox);
+const { handleListActivities, authorizeActivity, collectCategories, buildDisplayCategories, filterCategoryRows, sanitizeCategoryGroups, nextCacheVersion, mergeRowValues } = sandbox.__exports;
 
 /* ===== act 連結免 unitToken（比照 volunteer-query） ===== */
 
@@ -56,6 +58,29 @@ test('act 不屬於該單位時不放行', () => {
 test('一般活動列表不含單位活動', () => {
   const r = handleListActivities({});
   assert.deepStrictEqual(Array.from(r.activities, a => a.id), ['a2']);
+});
+
+/* ===== 隱藏活動（過期場次）：列表不出現、舊連結也不能開 ===== */
+
+test('公開列表不含已隱藏活動', () => {
+  const r = handleListActivities({});
+  assert.ok(!Array.from(r.activities, a => a.id).includes('a4'));
+});
+
+test('單位列表不含已隱藏活動', () => {
+  const r = handleListActivities({ unit: 'u1', unitToken: 'unit-tok' });
+  assert.deepStrictEqual(Array.from(r.activities, a => a.id), ['a1']);
+});
+
+test('已隱藏活動的 act 連結不放行', () => {
+  const r = handleListActivities({ act: 'a3', unit: 'u1' });
+  assert.strictEqual(r.ok, false);
+});
+
+test('authorizeActivity 擋下已隱藏活動（舊連結帶正確 token 也不能開）', () => {
+  const r = authorizeActivity({ token: 'unit-tok' }, { id: 'a3', unit: 'u1', hidden: true });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, 'HIDDEN');
 });
 
 /* ===== 分類 trim 與未分類 ===== */
