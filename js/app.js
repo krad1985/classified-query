@@ -460,18 +460,37 @@ function renderTable() {
   renderDataTable(fields, filteredRows);
 }
 
+// 雙欄表格狀態（欄位少且螢幕夠寬時，名單分左右兩組並排）
+let dualTableOn = false;
+const DUAL_MIN_WIDTH = 900;
+
 // 全寬表格（標題列可點擊排序、欄寬可拖曳）
+// 欄位少（<5）且寬度足夠時改雙欄：同一張表格重複兩組欄位，
+// 左半放前半名單、右半放後半，標題與欄位對齊都保留，一屏看兩倍人數
 function renderDataTable(fields, filteredRows) {
-  currentFields = fields;
   tableWrapperEl.style.display = 'block';
-  buildColgroup(fields);
+  const dual = fields.length > 0 && fields.length < 5 && filteredRows.length > 1 &&
+    tableWrapperEl.clientWidth >= DUAL_MIN_WIDTH;
+  dualTableOn = dual;
+
+  let renderFields = fields;
+  let renderRows = filteredRows;
+  if (dual) {
+    const half = Math.ceil(filteredRows.length / 2);
+    const blank = Array(fields.length).fill('');
+    renderFields = fields.concat(fields);
+    renderRows = filteredRows.slice(0, half)
+      .map((row, i) => row.concat(filteredRows[i + half] || blank));
+  }
+  currentFields = renderFields;
+  buildColgroup(renderFields, dual);
 
   tableHeadEl.innerHTML = '';
   const tr = document.createElement('tr');
-  fields.forEach((f, i) => {
+  renderFields.forEach((f, i) => {
     const th = document.createElement('th');
     th.scope = 'col';
-    th.className = 'sortable';
+    th.className = 'sortable' + (dual && i === fields.length ? ' dual-sep' : '');
     th.title = f + '（點擊排序）';
     const inner = document.createElement('span');
     inner.className = 'th-inner';
@@ -501,10 +520,11 @@ function renderDataTable(fields, filteredRows) {
   tableHeadEl.appendChild(tr);
 
   tableBodyEl.innerHTML = '';
-  filteredRows.forEach(row => {
+  renderRows.forEach(row => {
     const tr = document.createElement('tr');
-    row.forEach(cell => {
+    row.forEach((cell, i) => {
       const td = document.createElement('td');
+      if (dual && i === fields.length) td.className = 'dual-sep';
       const span = document.createElement('span');
       const text = String(cell ?? '');
       span.className = 'cell-text';
@@ -531,7 +551,13 @@ function setupHscroll() {
   tableHscrollEl.addEventListener('scroll', () => {
     tableWrapperEl.scrollLeft = tableHscrollEl.scrollLeft;
   });
-  window.addEventListener('resize', () => { syncTableWidth(); syncHscroll(); });
+  window.addEventListener('resize', () => {
+    syncTableWidth(); syncHscroll();
+    // 跨過雙欄寬度門檻時重繪（單欄 <-> 雙欄）
+    const shouldDual = currentData.fields.length > 0 && currentData.fields.length < 5 &&
+      tableWrapperEl.clientWidth >= DUAL_MIN_WIDTH;
+    if (shouldDual !== dualTableOn && searchBarEl.style.display !== 'none') renderTable();
+  });
 }
 
 function syncHscroll() {
@@ -565,7 +591,8 @@ function saveColWidths(map) {
 function clampColW(w) { return Math.max(COL_MIN, Math.min(COL_MAX, Math.round(w))); }
 
 // 建立 colgroup；優先套用使用者自訂欄寬，其次後端依內容計算的推薦欄寬
-function buildColgroup(fields) {
+// fitWidth（雙欄時）：欄寬總和超過容器就等比縮小，整張表一屏看完不橫捲
+function buildColgroup(fields, fitWidth) {
   let cg = tableEl.querySelector('colgroup');
   if (!cg) { cg = document.createElement('colgroup'); tableEl.insertBefore(cg, tableEl.firstChild); }
   cg.innerHTML = '';
@@ -577,6 +604,14 @@ function buildColgroup(fields) {
     if (saved[f]) widths[f] = saved[f];
     else if (rec[f]) widths[f] = clampColW(rec[f]);
   });
+  if (fitWidth) {
+    const avail = tableWrapperEl.clientWidth || 0;
+    const total = fields.reduce((sum, f) => sum + (widths[f] || COL_MIN), 0);
+    if (avail && total > avail) {
+      const scale = avail / total;
+      fields.forEach(f => { if (widths[f]) widths[f] = Math.max(64, Math.floor(widths[f] * scale)); });
+    }
+  }
   customColsOn = fields.some(f => widths[f]);
   tableEl.classList.toggle('fixed-cols', customColsOn);
   fields.forEach(f => {
@@ -636,6 +671,10 @@ function onColResizeMove(e) {
     resizeRaf = null;
     const w = clampColW(session.startW + (e.clientX - session.startX));
     activeCols[session.index].style.width = w + 'px';
+    // 雙欄時同名欄位（左右兩組）同步寬度
+    activeCols.forEach((col, i) => {
+      if (currentFields[i] === currentFields[session.index]) col.style.width = w + 'px';
+    });
     const saved = loadColWidths();
     saved[currentFields[session.index]] = w;
     saveColWidths(saved);
